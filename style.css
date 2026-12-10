@@ -225,6 +225,81 @@ body {
   margin-bottom: 22px;
 }
 
+/* =========================================================
+   Level Completion Overlay (Phase 4)
+   ========================================================= */
+.completion-title {
+  font-size: clamp(1.7rem, 3.6vw, 2.5rem);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: #ecfdf5;
+  text-shadow: 0 3px 0 #14532d;
+  margin-bottom: 10px;
+}
+
+.completion-subtitle {
+  font-size: 0.98rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+  margin-bottom: 18px;
+}
+
+.completion-score-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  border-radius: 999px;
+  background: rgba(15, 38, 24, 0.78);
+  border: 1.5px solid rgba(134, 239, 172, 0.45);
+  margin-bottom: 16px;
+}
+
+.completion-score-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.completion-score-value {
+  font-size: 1.45rem;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.continue-note {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #bae6fd;
+  margin-bottom: 12px;
+}
+
+.continue-note.hidden {
+  display: none;
+}
+
+.completion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.completion-actions .btn-play {
+  margin-top: 0;
+  padding: 12px 30px;
+  font-size: 1.05rem;
+}
+
+.completion-actions .btn-restart {
+  padding: 12px 22px;
+  font-size: 1rem;
+}
+
 /* Compact HUD adjustments for smaller screens */
 @media (max-width: 700px) {
   .game-shell {

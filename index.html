@@ -40,7 +40,7 @@
       <!-- Simple Welcome Screen Overlay -->
       <section id="welcome-screen" class="welcome-overlay" aria-label="Welcome Screen">
         <div class="welcome-card">
-          <div class="welcome-badge">Phase 2 • Nature Puzzle</div>
+          <div class="welcome-badge">Phase 4 • Nature Puzzle</div>
           <h1 class="welcome-title">RIVER RESCUE</h1>
           <p class="welcome-subtitle">
             Clear the obstacles and guide the flowing river back to the dry ecosystem.
@@ -48,6 +48,32 @@
           <button id="play-btn" class="btn btn-play" type="button">
             ▶ Play
           </button>
+        </div>
+      </section>
+
+      <!-- Level Completion Overlay -->
+      <section id="completion-screen" class="welcome-overlay hidden" aria-label="Level Completed">
+        <div class="welcome-card completion-card">
+          <div class="welcome-badge">Ecosystem Restored!</div>
+          <h2 id="completion-title" class="completion-title">LEVEL 1 COMPLETED</h2>
+          <p class="completion-subtitle">
+            The river reached the valley and brought life back to the ecosystem!
+          </p>
+          <div class="completion-score-box">
+            <span class="completion-score-label">Final Score</span>
+            <span id="completion-score" class="completion-score-value">0</span>
+          </div>
+          <p id="continue-note" class="continue-note hidden">
+            Level 2 will be unlocked in Phase 5!
+          </p>
+          <div class="completion-actions">
+            <button id="continue-btn" class="btn btn-play" type="button">
+              Continue ▶
+            </button>
+            <button id="completion-restart-btn" class="btn btn-restart" type="button">
+              ↻ Restart Level
+            </button>
+          </div>
         </div>
       </section>
     </div>

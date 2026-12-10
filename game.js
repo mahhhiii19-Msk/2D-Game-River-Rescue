@@ -78,6 +78,15 @@ const gameState = {
   cloudOffset: 0,
   ambientTime: 0,
 
+  // Phase 3: Beginner-friendly water-flow state tracking
+  water: {
+    isFlowing: true, // Whether water is currently flowing
+    flowProgress: 0.55, // Current progress from source (0) to destination (1)
+    flowSpeed: 0.14, // Progress per second along the river path
+    hasReachedDestination: false, // True once water reaches the destination
+    isDestinationActivated: false, // True when the destination is activated
+  },
+
   // Lightweight decorative butterflies (separate from gameplay obstacles)
   butterflies: [
     { baseX: 290, baseY: 490, speed: 1.4, phase: 0.0, color: "#f472b6" },
@@ -109,6 +118,13 @@ function loadLevel(levelIndex) {
   gameState.currentLevelIndex = safeIndex;
   gameState.elapsedTime = 0;
   gameState.clickRipples = [];
+
+  // Reset Phase 3 water-flow state for the level
+  gameState.water.isFlowing = true;
+  gameState.water.flowProgress = 0;
+  gameState.water.hasReachedDestination = false;
+  gameState.water.isDestinationActivated = false;
+
   updateHUD();
 }
 
@@ -210,6 +226,54 @@ function setupInputListeners() {
 }
 
 // ---------------------------------------------------------
+// 5B. RIVER CURVE & WATER-FLOW HELPERS (PHASE 3)
+// ---------------------------------------------------------
+function getRiverCurvePoints(level) {
+  const { source, destination } = level;
+  return {
+    p0: { x: source.x + 25, y: source.y },
+    p1: { x: 440, y: source.y - 75 },
+    p2: { x: 760, y: destination.y + 85 },
+    p3: { x: destination.x - 45, y: destination.y },
+  };
+}
+
+function getPointOnCubicBezier(t, p0, p1, p2, p3) {
+  const u = 1 - t;
+  const tt = t * t;
+  const uu = u * u;
+  const uuu = uu * u;
+  const ttt = tt * t;
+
+  return {
+    x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
+    y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y,
+  };
+}
+
+function getTangentOnCubicBezier(t, p0, p1, p2, p3) {
+  const u = 1 - t;
+  const dx =
+    3 * u * u * (p1.x - p0.x) +
+    6 * u * t * (p2.x - p1.x) +
+    3 * t * t * (p3.x - p2.x);
+  const dy =
+    3 * u * u * (p1.y - p0.y) +
+    6 * u * t * (p2.y - p1.y) +
+    3 * t * t * (p3.y - p2.y);
+
+  return Math.atan2(dy, dx);
+}
+
+function checkDestinationReached() {
+  if (gameState.water.flowProgress >= 1) {
+    gameState.water.flowProgress = 1;
+    gameState.water.hasReachedDestination = true;
+    gameState.water.isDestinationActivated = true;
+  }
+}
+
+// ---------------------------------------------------------
 // 6. UPDATE LOOP
 // ---------------------------------------------------------
 function update(dt) {
@@ -228,10 +292,18 @@ function update(dt) {
     }
   }
 
-  // Advance timer only while actively playing
+  // Advance timer and water-flow progress while actively playing
   if (gameState.screen === "playing") {
     gameState.elapsedTime += dt;
     hudTimer.textContent = formatTime(gameState.elapsedTime);
+
+    if (gameState.water.isFlowing && !gameState.water.hasReachedDestination) {
+      gameState.water.flowProgress = Math.min(
+        1,
+        gameState.water.flowProgress + dt * gameState.water.flowSpeed
+      );
+      checkDestinationReached();
+    }
   }
 }
 
@@ -636,72 +708,119 @@ function drawForestAndRocks() {
 }
 
 function drawRiverPath(level) {
-  const { source, destination } = level;
-
-  // Control points for a smooth S-curve river flowing across the valley
-  const startX = source.x + 25;
-  const startY = source.y;
-  const cp1X = 440;
-  const cp1Y = source.y - 75;
-  const cp2X = 760;
-  const cp2Y = destination.y + 85;
-  const endX = destination.x - 45;
-  const endY = destination.y;
+  const { p0, p1, p2, p3 } = getRiverCurvePoints(level);
+  const progress = gameState.water.flowProgress;
 
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  // 1. Outer earthen riverbank
+  // 1. Full earthen riverbank & dry sandy riverbed
   ctx.strokeStyle = "#78350f";
   ctx.lineWidth = 78;
   ctx.beginPath();
-  ctx.moveTo(startX, startY);
-  ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
+  ctx.moveTo(p0.x, p0.y);
+  ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
   ctx.stroke();
 
-  // 2. Inner sandy bank edge
   ctx.strokeStyle = "#d97706";
   ctx.lineWidth = 62;
   ctx.beginPath();
-  ctx.moveTo(startX, startY);
-  ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
+  ctx.moveTo(p0.x, p0.y);
+  ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
   ctx.stroke();
 
-  // 3. Deep blue river water
-  ctx.strokeStyle = "#0284c7";
-  ctx.lineWidth = 48;
+  // Subtle dry riverbed guide ahead of the water
+  ctx.setLineDash([12, 14]);
+  ctx.strokeStyle = "rgba(146, 64, 14, 0.35)";
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(startX, startY);
-  ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
+  ctx.moveTo(p0.x, p0.y);
+  ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
   ctx.stroke();
+  ctx.setLineDash([]);
 
-  // 4. Brighter mid-stream blue water
-  ctx.strokeStyle = "#38bdf8";
-  ctx.lineWidth = 28;
-  ctx.beginPath();
-  ctx.moveTo(startX, startY);
-  ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
-  ctx.stroke();
+  // 2. Flowing blue water up to current flowProgress
+  if (progress > 0.01) {
+    const steps = Math.max(8, Math.floor(progress * 48));
 
-  // 5. Animated flowing white/cyan current streaks
-  ctx.setLineDash([22, 28]);
-  ctx.lineDashOffset = -gameState.waterOffset * 0.75;
-  ctx.strokeStyle = "rgba(224, 242, 254, 0.78)";
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(startX + 20, startY);
-  ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX - 10, endY);
-  ctx.stroke();
+    const traceWaterSubpath = (yOffset = 0) => {
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const t = (i / steps) * progress;
+        const pt = getPointOnCubicBezier(t, p0, p1, p2, p3);
+        const wave = Math.sin(t * 24 - gameState.ambientTime * 4) * 1.6;
+        if (i === 0) {
+          ctx.moveTo(pt.x, pt.y + yOffset);
+        } else {
+          ctx.lineTo(pt.x, pt.y + yOffset + wave);
+        }
+      }
+      ctx.stroke();
+    };
 
-  ctx.setLineDash([12, 34]);
-  ctx.lineDashOffset = -gameState.waterOffset * 0.55 + 18;
-  ctx.strokeStyle = "rgba(186, 230, 253, 0.65)";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(startX + 25, startY + 9);
-  ctx.bezierCurveTo(cp1X, cp1Y + 9, cp2X, cp2Y + 9, endX - 10, endY + 9);
-  ctx.stroke();
+    // Deep blue water base
+    ctx.strokeStyle = "#0284c7";
+    ctx.lineWidth = 48;
+    traceWaterSubpath(0);
+
+    // Brighter mid-stream blue water
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 28;
+    traceWaterSubpath(0);
+
+    // Animated water wave streaks
+    ctx.setLineDash([20, 26]);
+    ctx.lineDashOffset = -gameState.waterOffset * 0.85;
+    ctx.strokeStyle = "rgba(224, 242, 254, 0.78)";
+    ctx.lineWidth = 5;
+    traceWaterSubpath(-3);
+
+    ctx.setLineDash([12, 32]);
+    ctx.lineDashOffset = -gameState.waterOffset * 0.6 + 16;
+    ctx.strokeStyle = "rgba(186, 230, 253, 0.65)";
+    ctx.lineWidth = 3;
+    traceWaterSubpath(7);
+    ctx.setLineDash([]);
+
+    // 3. Subtle animated flow-direction indicators (chevrons gliding downstream)
+    const indicatorCount = 6;
+    for (let i = 0; i < indicatorCount; i++) {
+      const rawT = ((i / indicatorCount) + gameState.ambientTime * 0.16) % 1;
+      if (rawT > progress - 0.03) continue;
+
+      const pos = getPointOnCubicBezier(rawT, p0, p1, p2, p3);
+      const angle = getTangentOnCubicBezier(rawT, p0, p1, p2, p3);
+
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.rotate(angle);
+      ctx.strokeStyle = "rgba(240, 249, 255, 0.72)";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-6, -6);
+      ctx.lineTo(4, 0);
+      ctx.lineTo(-6, 6);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. Foaming water front while advancing toward destination
+    if (progress < 0.99) {
+      const front = getPointOnCubicBezier(progress, p0, p1, p2, p3);
+      const ripplePulse = (gameState.ambientTime * 2.2) % 1;
+      ctx.fillStyle = "rgba(186, 230, 253, 0.85)";
+      ctx.beginPath();
+      ctx.arc(front.x, front.y, 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(224, 242, 254, ${0.85 - ripplePulse * 0.7})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(front.x, front.y, 14 + ripplePulse * 14, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
 
   ctx.restore();
 }
@@ -761,13 +880,26 @@ function drawRiverSource(level) {
   ctx.arc(x, y, radius, 0, Math.PI * 2);
   ctx.fill();
 
-  // Animated water ripples
-  const pulse = (gameState.waterOffset * 0.04) % 1;
-  ctx.strokeStyle = `rgba(224, 242, 254, ${0.8 - pulse * 0.7})`;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(x, y, 16 + pulse * (radius - 18), 0, Math.PI * 2);
-  ctx.stroke();
+  // Animated water ripples continuously emerging from the source
+  for (let i = 0; i < 2; i++) {
+    const pulse = (gameState.waterOffset * 0.035 + i * 0.5) % 1;
+    ctx.strokeStyle = `rgba(224, 242, 254, ${0.8 - pulse * 0.7})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, 12 + pulse * (radius - 14), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Continuous spring droplets entering from the left side
+  for (let i = 0; i < 3; i++) {
+    const dropPhase = (gameState.ambientTime * 1.6 + i * 0.33) % 1;
+    const dx = x - 26 + dropPhase * 34;
+    const dy = y - 14 + Math.sin(dropPhase * Math.PI) * -6 + i * 10;
+    ctx.fillStyle = `rgba(224, 242, 254, ${1 - dropPhase * 0.6})`;
+    ctx.beginPath();
+    ctx.arc(dx, dy, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Short flowing stream emerging from the source
   ctx.strokeStyle = "#0ea5e9";
@@ -790,54 +922,87 @@ function drawRiverSource(level) {
 function drawDryEcosystem(level) {
   const { x, y, radius } = level.destination;
   const isHovered = gameState.mouse.hoverTarget === "destination";
+  const isActivated = gameState.water.isDestinationActivated;
 
   ctx.save();
 
-  // Parched basin outline
-  ctx.fillStyle = isHovered ? "rgba(251, 191, 36, 0.35)" : "rgba(180, 83, 9, 0.35)";
+  // Parched basin outline (or gentle hydrated glow once water arrives)
+  ctx.fillStyle = isActivated
+    ? "rgba(56, 189, 248, 0.35)"
+    : isHovered
+      ? "rgba(251, 191, 36, 0.35)"
+      : "rgba(180, 83, 9, 0.35)";
   ctx.beginPath();
   ctx.arc(x, y, radius + 10, 0, Math.PI * 2);
   ctx.fill();
 
   // Dry cracked earth basin
-  ctx.fillStyle = "#92400e";
+  ctx.fillStyle = isActivated ? "#0369a1" : "#92400e";
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = "#b45309";
+  ctx.fillStyle = isActivated ? "#0ea5e9" : "#b45309";
   ctx.beginPath();
   ctx.arc(x, y, radius - 10, 0, Math.PI * 2);
   ctx.fill();
 
-  // Dry soil cracks
-  ctx.strokeStyle = "#451a03";
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(x - 32, y - 12);
-  ctx.lineTo(x - 6, y + 4);
-  ctx.lineTo(x + 28, y - 18);
-  ctx.moveTo(x - 6, y + 4);
-  ctx.lineTo(x + 8, y + 34);
-  ctx.stroke();
+  if (!isActivated) {
+    // Dry soil cracks while waiting for water
+    ctx.strokeStyle = "#451a03";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x - 32, y - 12);
+    ctx.lineTo(x - 6, y + 4);
+    ctx.lineTo(x + 28, y - 18);
+    ctx.moveTo(x - 6, y + 4);
+    ctx.lineTo(x + 8, y + 34);
+    ctx.stroke();
 
-  // Wilted dry sprout icon
-  ctx.strokeStyle = "#d97706";
-  ctx.lineWidth = 4;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(x, y + 18);
-  ctx.quadraticCurveTo(x - 4, y - 8, x + 12, y - 18);
-  ctx.stroke();
+    // Wilted dry sprout icon
+    ctx.strokeStyle = "#d97706";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x, y + 18);
+    ctx.quadraticCurveTo(x - 4, y - 8, x + 12, y - 18);
+    ctx.stroke();
 
-  ctx.fillStyle = "#a16207";
-  ctx.beginPath();
-  ctx.ellipse(x + 15, y - 15, 9, 5, 0.5, 0, Math.PI * 2);
-  ctx.fill();
+    ctx.fillStyle = "#a16207";
+    ctx.beginPath();
+    ctx.ellipse(x + 15, y - 15, 9, 5, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Activated water ripple & revived green sprout
+    const pulse = (gameState.ambientTime * 1.4) % 1;
+    ctx.strokeStyle = `rgba(224, 242, 254, ${0.85 - pulse * 0.7})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, 16 + pulse * (radius - 22), 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#22c55e";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x, y + 18);
+    ctx.quadraticCurveTo(x, y - 10, x + 4, y - 22);
+    ctx.stroke();
+
+    ctx.fillStyle = "#4ade80";
+    ctx.beginPath();
+    ctx.ellipse(x + 12, y - 20, 10, 5, -0.4, 0, Math.PI * 2);
+    ctx.ellipse(x - 8, y - 12, 9, 5, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Dashed target ring
   ctx.setLineDash([8, 6]);
-  ctx.strokeStyle = isHovered ? "#fde047" : "rgba(254, 243, 199, 0.65)";
+  ctx.strokeStyle = isActivated
+    ? "#7dd3fc"
+    : isHovered
+      ? "#fde047"
+      : "rgba(254, 243, 199, 0.65)";
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.arc(x, y, radius + 4, 0, Math.PI * 2);
@@ -845,10 +1010,10 @@ function drawDryEcosystem(level) {
   ctx.setLineDash([]);
 
   // Label
-  ctx.fillStyle = "#fef3c7";
+  ctx.fillStyle = isActivated ? "#e0f2fe" : "#fef3c7";
   ctx.font = "bold 15px 'Trebuchet MS', sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("DRY ECOSYSTEM", x, y - radius - 18);
+  ctx.fillText(isActivated ? "ECOSYSTEM REACHED" : "DRY ECOSYSTEM", x, y - radius - 18);
 
   ctx.restore();
 }
