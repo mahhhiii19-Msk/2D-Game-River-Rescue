@@ -191,10 +191,115 @@ const LEVELS = [
   {
     id: 3,
     name: "Boulder Gorge",
-    source: { x: 155, y: 460, radius: 58 },
-    destination: { x: 1110, y: 340, radius: 74 },
-    obstacles: [],
-    switches: [],
+    theme: "gorge",
+    hasBranches: true,
+    source: { x: 145, y: 415, radius: 58 },
+    fork: { x: 425, y: 415 },
+    destination: { x: 1120, y: 375, radius: 74 },
+    branches: [
+      {
+        id: "north",
+        name: "North Ridge",
+        labelPos: { x: 700, y: 205 },
+        curve: {
+          p0: { x: 425, y: 415 },
+          p1: { x: 560, y: 210 },
+          p2: { x: 860, y: 210 },
+          p3: { x: 1070, y: 375 },
+        },
+      },
+      {
+        id: "south",
+        name: "South Canyon",
+        labelPos: { x: 700, y: 585 },
+        curve: {
+          p0: { x: 425, y: 415 },
+          p1: { x: 560, y: 580 },
+          p2: { x: 870, y: 555 },
+          p3: { x: 1070, y: 375 },
+        },
+      },
+    ],
+    obstacles: [
+      {
+        id: "obs-3-n1",
+        type: "rock",
+        label: "North Boulder",
+        branchId: "north",
+        t: 0.34,
+        radius: 33,
+        points: 130,
+        toolCost: 1,
+        requiresSwitchActive: null,
+        unlocksHint: "North Sluice Switch unlocked!",
+      },
+      {
+        id: "obs-3-n2",
+        type: "mud",
+        label: "Ridge Mudslide",
+        branchId: "north",
+        t: 0.72,
+        radius: 34,
+        points: 170,
+        toolCost: 1,
+        requiresSwitchActive: "sw-3-north",
+        unlockMessage: "Locked! Activate the North Sluice Switch first.",
+      },
+      {
+        id: "obs-3-s1",
+        type: "log",
+        label: "Canyon Timber",
+        branchId: "south",
+        t: 0.36,
+        radius: 35,
+        points: 140,
+        toolCost: 1,
+        requiresSwitchActive: null,
+        unlocksHint: "South Gate Switch unlocked!",
+      },
+      {
+        id: "obs-3-s2",
+        type: "rock",
+        label: "Canyon Rock",
+        branchId: "south",
+        t: 0.74,
+        radius: 33,
+        points: 160,
+        toolCost: 1,
+        requiresSwitchActive: "sw-3-south",
+        unlockMessage: "Locked! Activate the South Gate Switch first.",
+      },
+    ],
+    switches: [
+      {
+        id: "sw-3-north",
+        type: "water_gate",
+        label: "North Sluice Switch",
+        x: 745,
+        y: 285,
+        radius: 27,
+        energyCost: 25,
+        connectedSection: "north_sluice",
+        requiresObstacleCleared: "obs-3-n1",
+        lockMessage: "Locked! Clear the North Boulder first.",
+        activeMessage: "North Sluice Opened! Ridge Mudslide is now accessible!",
+        inactiveMessage: "North Sluice Closed.",
+      },
+      {
+        id: "sw-3-south",
+        type: "stone_pressure",
+        label: "South Gate Switch",
+        x: 745,
+        y: 490,
+        radius: 27,
+        energyCost: 15,
+        connectedSection: "south_gate",
+        requiresObstacleCleared: "obs-3-s1",
+        lockMessage: "Locked! Clear the Canyon Timber first.",
+        activeMessage: "South Gate Opened! Canyon Rock is now accessible!",
+        inactiveMessage: "South Gate Closed.",
+      },
+    ],
     resources: { energy: 45, tools: 3, waterReserve: 90 },
   },
   {
@@ -343,6 +448,15 @@ const gameState = {
     lowWaterWarned: false,
   },
   floatingTexts: [],
+
+  // Phase 9: Branching river path state
+  branching: {
+    selectedBranchId: "north",
+    trunkProgress: 0,
+    branchProgress: { north: 0, south: 0 },
+    forkReachedNotified: false,
+    hoveredBranchId: null,
+  },
 };
 
 // ---------------------------------------------------------
@@ -353,10 +467,17 @@ function getCurrentLevel() {
 }
 
 function buildLevelObstacles(level) {
-  const { p0, p1, p2, p3 } = getRiverCurvePoints(level);
   return level.obstacles.map((obs) => {
-    const pos = getPointOnCubicBezier(obs.t, p0, p1, p2, p3);
-    const angle = getTangentOnCubicBezier(obs.t, p0, p1, p2, p3);
+    let curve;
+    if (level.hasBranches && obs.branchId) {
+      const branch = level.branches.find((b) => b.id === obs.branchId);
+      curve = branch.curve;
+    } else {
+      curve = getRiverCurvePoints(level);
+    }
+
+    const pos = getPointOnCubicBezier(obs.t, curve.p0, curve.p1, curve.p2, curve.p3);
+    const angle = getTangentOnCubicBezier(obs.t, curve.p0, curve.p1, curve.p2, curve.p3);
     return {
       ...obs,
       x: pos.x,
@@ -617,6 +738,15 @@ function loadLevel(levelIndex) {
   gameState.water.hasReachedDestination = false;
   gameState.water.isDestinationActivated = false;
 
+  // Reset Phase 9 branching state
+  gameState.branching = {
+    selectedBranchId: level.branches && level.branches.length > 0 ? level.branches[0].id : "north",
+    trunkProgress: 0,
+    branchProgress: { north: 0, south: 0 },
+    forkReachedNotified: false,
+    hoveredBranchId: null,
+  };
+
   completionScreen.classList.add("hidden");
   continueNote.classList.add("hidden");
   updateHUD();
@@ -643,7 +773,9 @@ function openLevelIntro(levelIndex) {
   introSubtitle.textContent =
     level.id === 2
       ? "Clear the Mossy Bend obstacles and activate the right switches without wasting Energy!"
-      : "Clear the obstacles and guide the flowing river back to the dry ecosystem.";
+      : level.id === 3
+        ? "Choose between the North Ridge and South Canyon river branches, clear the route, and restore Boulder Gorge!"
+        : "Clear the obstacles and guide the flowing river back to the dry ecosystem.";
 
   introResources.innerHTML = `
     <span class="intro-res-chip">⚡ ${res.energy} Energy</span>
@@ -664,7 +796,7 @@ function renderLevelSelectGrid() {
   levelSelectGrid.innerHTML = "";
 
   LEVELS.forEach((lvl, idx) => {
-    const isImplemented = lvl.id <= 2;
+    const isImplemented = lvl.id <= 3;
     const isUnlocked = isImplemented && lvl.id <= gameState.unlockedLevel;
     const isCompleted = Boolean(gameState.completedLevels[lvl.id]);
 
@@ -689,7 +821,7 @@ function renderLevelSelectGrid() {
 
     if (isUnlocked) {
       btn.addEventListener("click", () => {
-        if (lvl.id === 2) {
+        if (lvl.id >= 2) {
           openLevelIntro(idx);
         } else {
           startSelectedLevel(idx);
@@ -737,6 +869,7 @@ function completeLevel() {
     completionRestartBtn.textContent = "↻ Restart Level";
     victoryLevelsBtn.classList.add("hidden");
   } else if (level.id === 2) {
+    gameState.unlockedLevel = Math.max(gameState.unlockedLevel, 3);
     const clearedCount = gameState.obstacles.filter((o) => o.removed).length;
     const activeSwitches = gameState.switches.filter((s) => s.isActive).length;
     const r = gameState.resources;
@@ -752,8 +885,27 @@ function completeLevel() {
     `;
     victorySummary.classList.remove("hidden");
     continueNote.classList.add("hidden");
-    continueBtn.classList.add("hidden");
+    continueBtn.classList.remove("hidden");
     completionRestartBtn.textContent = "↻ Replay Level 2";
+    victoryLevelsBtn.classList.remove("hidden");
+  } else if (level.id === 3) {
+    const clearedCount = gameState.obstacles.filter((o) => o.removed).length;
+    const activeSwitches = gameState.switches.filter((s) => s.isActive).length;
+    const r = gameState.resources;
+    const waterPct = r.maxWaterReserve > 0 ? Math.ceil((r.waterReserve / r.maxWaterReserve) * 100) : 0;
+    const chosenBranch = level.branches.find((b) => b.id === gameState.branching.selectedBranchId);
+
+    completionBadge.textContent = "Boulder Gorge Restored!";
+    completionTitle.textContent = "LEVEL 3 VICTORY!";
+    completionSubtitle.textContent = `Water flowed through the ${chosenBranch ? chosenBranch.name : "selected"} branch to restore the gorge!`;
+    victorySummary.innerHTML = `
+      <div><strong>Route Restored:</strong> ${chosenBranch ? chosenBranch.name : "Selected Branch"} • ${clearedCount} Obstacles Cleared • ${activeSwitches} Switches Active</div>
+      <div><strong>Remaining Resources:</strong> ⚡ ${Math.ceil(r.energy)}/${r.maxEnergy} Energy • 🔧 ${r.tools}/${r.maxTools} Tools • 💧 ${waterPct}% Water</div>
+    `;
+    victorySummary.classList.remove("hidden");
+    continueNote.classList.add("hidden");
+    continueBtn.classList.add("hidden");
+    completionRestartBtn.textContent = "↻ Replay Level 3";
     victoryLevelsBtn.classList.remove("hidden");
   }
 
@@ -821,10 +973,31 @@ function updateMouseHover() {
     if (isPointInCircle(x, y, sw.x, sw.y, sw.radius + 10)) {
       gameState.mouse.hoverTarget = "switch";
       gameState.hoveredSwitchId = sw.id;
+      gameState.branching.hoveredBranchId = null;
       return;
     }
   }
   gameState.hoveredSwitchId = null;
+
+  // Phase 9: Check branching path selector pills & fork diverter
+  if (level.hasBranches) {
+    for (const branch of level.branches) {
+      if (
+        Math.abs(x - branch.labelPos.x) <= 95 &&
+        Math.abs(y - branch.labelPos.y) <= 22
+      ) {
+        gameState.mouse.hoverTarget = "branch";
+        gameState.branching.hoveredBranchId = branch.id;
+        return;
+      }
+    }
+    if (isPointInCircle(x, y, level.fork.x, level.fork.y, 32)) {
+      gameState.mouse.hoverTarget = "fork";
+      gameState.branching.hoveredBranchId = "fork";
+      return;
+    }
+  }
+  gameState.branching.hoveredBranchId = null;
 
   if (isPointInCircle(x, y, level.source.x, level.source.y, level.source.radius + 14)) {
     gameState.mouse.hoverTarget = "source";
@@ -908,6 +1081,8 @@ function setupInputListeners() {
     const current = getCurrentLevel();
     if (current.id === 1 && gameState.unlockedLevel >= 2) {
       openLevelIntro(1);
+    } else if (current.id === 2 && gameState.unlockedLevel >= 3) {
+      openLevelIntro(2);
     } else {
       continueNote.classList.remove("hidden");
     }
@@ -963,8 +1138,29 @@ function setupInputListeners() {
       for (const sw of gameState.switches) {
         if (isPointInCircle(pos.x, pos.y, sw.x, sw.y, sw.radius + 10)) {
           toggleSwitch(sw);
+          handled = true;
           break;
         }
+      }
+    }
+
+    // 3. Phase 9: Check if the player clicked a river branch selector or the fork diverter
+    const level = getCurrentLevel();
+    if (!handled && level.hasBranches) {
+      for (const branch of level.branches) {
+        if (
+          Math.abs(pos.x - branch.labelPos.x) <= 95 &&
+          Math.abs(pos.y - branch.labelPos.y) <= 22
+        ) {
+          selectRiverBranch(branch.id);
+          handled = true;
+          break;
+        }
+      }
+      if (!handled && isPointInCircle(pos.x, pos.y, level.fork.x, level.fork.y, 32)) {
+        const nextBranch =
+          gameState.branching.selectedBranchId === "north" ? "south" : "north";
+        selectRiverBranch(nextBranch);
       }
     }
 
@@ -1036,6 +1232,70 @@ function getMaxAllowedWaterProgress() {
 
 function isRiverPathClear() {
   return gameState.obstacles.every((obs) => obs.removed);
+}
+
+// ---------------------------------------------------------
+// PHASE 9: BRANCHING RIVER PATH HELPERS
+// ---------------------------------------------------------
+function selectRiverBranch(branchId) {
+  const level = getCurrentLevel();
+  if (!level.hasBranches || gameState.levelCompleted) return;
+  const branch = level.branches.find((b) => b.id === branchId);
+  if (!branch) return;
+
+  gameState.branching.selectedBranchId = branchId;
+  const blocked = isBranchBlocked(branchId);
+  showSwitchMessage(
+    `Route selected: ${branch.name} (${blocked ? "Blocked by obstacle" : "Open"})`,
+    !blocked
+  );
+}
+
+function getMaxAllowedBranchProgress(branchId) {
+  let minBlockedT = 1.0;
+  for (const obs of gameState.obstacles) {
+    if (obs.branchId === branchId && !obs.removed && obs.t < minBlockedT) {
+      minBlockedT = obs.t;
+    }
+  }
+  return minBlockedT < 1.0 ? Math.max(0.06, minBlockedT - 0.055) : 1.0;
+}
+
+function isBranchBlocked(branchId) {
+  return gameState.obstacles.some((obs) => obs.branchId === branchId && !obs.removed);
+}
+
+function updateBranchingWater(dt) {
+  const b = gameState.branching;
+
+  // 1. Flow from River Source to River Fork
+  if (b.trunkProgress < 1) {
+    b.trunkProgress = Math.min(1, b.trunkProgress + dt * 0.28);
+    if (b.trunkProgress >= 1 && !b.forkReachedNotified) {
+      b.forkReachedNotified = true;
+      showSwitchMessage("Water reached the River Fork! Select a branch path.", true);
+    }
+    return;
+  }
+
+  // 2. Flow along the currently selected branch
+  const selectedId = b.selectedBranchId;
+  const maxAllowed = getMaxAllowedBranchProgress(selectedId);
+  const current = b.branchProgress[selectedId] || 0;
+
+  if (current < maxAllowed) {
+    b.branchProgress[selectedId] = Math.min(
+      maxAllowed,
+      current + dt * gameState.water.flowSpeed
+    );
+  }
+
+  // 3. Check if selected branch reached the Dry Ecosystem
+  if (b.branchProgress[selectedId] >= 1) {
+    b.branchProgress[selectedId] = 1;
+    gameState.water.hasReachedDestination = true;
+    gameState.water.isDestinationActivated = true;
+  }
 }
 
 function checkDestinationReached() {
@@ -1131,14 +1391,19 @@ function update(dt) {
     if (gameState.water.isFlowing && !gameState.water.hasReachedDestination) {
       const hasWater = drainWaterReserve(dt);
       if (hasWater) {
-        const maxProgress = getMaxAllowedWaterProgress();
-        if (gameState.water.flowProgress < maxProgress) {
-          gameState.water.flowProgress = Math.min(
-            maxProgress,
-            gameState.water.flowProgress + dt * gameState.water.flowSpeed
-          );
+        const level = getCurrentLevel();
+        if (level.hasBranches) {
+          updateBranchingWater(dt);
+        } else {
+          const maxProgress = getMaxAllowedWaterProgress();
+          if (gameState.water.flowProgress < maxProgress) {
+            gameState.water.flowProgress = Math.min(
+              maxProgress,
+              gameState.water.flowProgress + dt * gameState.water.flowSpeed
+            );
+          }
+          checkDestinationReached();
         }
-        checkDestinationReached();
       }
     }
 
@@ -1590,7 +1855,188 @@ function drawForestAndRocks() {
   }
 }
 
+function drawWaterSegmentAlongCurve(p0, p1, p2, p3, progress, showChevrons = true) {
+  if (progress <= 0.01) return;
+
+  const steps = Math.max(8, Math.floor(progress * 36));
+  const traceSubpath = (yOffset = 0) => {
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * progress;
+      const pt = getPointOnCubicBezier(t, p0, p1, p2, p3);
+      const wave = Math.sin(t * 20 - gameState.ambientTime * 4) * 1.4;
+      if (i === 0) ctx.moveTo(pt.x, pt.y + yOffset);
+      else ctx.lineTo(pt.x, pt.y + yOffset + wave);
+    }
+    ctx.stroke();
+  };
+
+  ctx.strokeStyle = "#0284c7";
+  ctx.lineWidth = 44;
+  traceSubpath(0);
+
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 24;
+  traceSubpath(0);
+
+  ctx.setLineDash([18, 24]);
+  ctx.lineDashOffset = -gameState.waterOffset * 0.8;
+  ctx.strokeStyle = "rgba(224, 242, 254, 0.78)";
+  ctx.lineWidth = 4;
+  traceSubpath(-2);
+  ctx.setLineDash([]);
+
+  if (showChevrons) {
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      const rawT = ((i / count) + gameState.ambientTime * 0.18) % 1;
+      if (rawT > progress - 0.04) continue;
+      const pos = getPointOnCubicBezier(rawT, p0, p1, p2, p3);
+      const angle = getTangentOnCubicBezier(rawT, p0, p1, p2, p3);
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.rotate(angle);
+      ctx.strokeStyle = "rgba(240, 249, 255, 0.78)";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-6, -6);
+      ctx.lineTo(4, 0);
+      ctx.lineTo(-6, 6);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+function drawBranchingRiverPaths(level) {
+  const { source, fork, branches } = level;
+  const bState = gameState.branching;
+
+  // Trunk curve (Source -> Fork)
+  const trunkP0 = { x: source.x + 25, y: source.y };
+  const trunkP1 = { x: source.x + 110, y: source.y - 10 };
+  const trunkP2 = { x: fork.x - 90, y: fork.y + 10 };
+  const trunkP3 = { x: fork.x, y: fork.y };
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  // 1. Draw Trunk bed & water
+  ctx.strokeStyle = "#78350f";
+  ctx.lineWidth = 74;
+  ctx.beginPath();
+  ctx.moveTo(trunkP0.x, trunkP0.y);
+  ctx.bezierCurveTo(trunkP1.x, trunkP1.y, trunkP2.x, trunkP2.y, trunkP3.x, trunkP3.y);
+  ctx.stroke();
+
+  ctx.strokeStyle = "#d97706";
+  ctx.lineWidth = 58;
+  ctx.stroke();
+
+  drawWaterSegmentAlongCurve(trunkP0, trunkP1, trunkP2, trunkP3, bState.trunkProgress, true);
+
+  // 2. Draw Each Branch (North Ridge & South Canyon)
+  for (const branch of branches) {
+    const { p0, p1, p2, p3 } = branch.curve;
+    const isSelected = bState.selectedBranchId === branch.id;
+    const isHovered = bState.hoveredBranchId === branch.id;
+    const blocked = isBranchBlocked(branch.id);
+    const progress = bState.branchProgress[branch.id] || 0;
+
+    // Selection / hover outer halo
+    if (isSelected || isHovered) {
+      ctx.strokeStyle = isSelected ? "rgba(253, 224, 71, 0.55)" : "rgba(255, 255, 255, 0.35)";
+      ctx.lineWidth = 80;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
+      ctx.stroke();
+    }
+
+    // Earthen bank & dry bed
+    ctx.strokeStyle = isSelected ? "#78350f" : "#57534e";
+    ctx.lineWidth = 68;
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
+    ctx.stroke();
+
+    ctx.strokeStyle = blocked ? "#b45309" : "#d97706";
+    ctx.lineWidth = 52;
+    ctx.stroke();
+
+    // Flowing water along this branch
+    drawWaterSegmentAlongCurve(p0, p1, p2, p3, progress, isSelected);
+
+    // Clickable Branch Selector Pill
+    const lx = branch.labelPos.x;
+    const ly = branch.labelPos.y;
+    ctx.fillStyle = isSelected
+      ? "rgba(20, 83, 45, 0.92)"
+      : "rgba(30, 41, 59, 0.88)";
+    ctx.strokeStyle = isSelected
+      ? "#fde047"
+      : isHovered
+        ? "#e2e8f0"
+        : blocked
+          ? "#f87171"
+          : "#4ade80";
+    ctx.lineWidth = isSelected || isHovered ? 3 : 2;
+    ctx.beginPath();
+    ctx.roundRect(lx - 95, ly - 20, 190, 40, 20);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isSelected ? "#fde047" : "#f8fafc";
+    ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const statusWord = blocked ? "BLOCKED" : "OPEN";
+    const prefix = isSelected ? "★ " : "";
+    ctx.fillText(`${prefix}${branch.name} • ${statusWord}`, lx, ly);
+  }
+
+  // 3. Clickable River Fork Diverter at fork position
+  const forkHovered = bState.hoveredBranchId === "fork";
+  ctx.fillStyle = "#1e293b";
+  ctx.strokeStyle = forkHovered ? "#fde047" : "#38bdf8";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(fork.x, fork.y, 26, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Arrow pointing toward selected branch (up-right for north, down-right for south)
+  const dirAngle = bState.selectedBranchId === "north" ? -0.65 : 0.65;
+  ctx.save();
+  ctx.translate(fork.x, fork.y);
+  ctx.rotate(dirAngle);
+  ctx.strokeStyle = "#fde047";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-10, 0);
+  ctx.lineTo(10, 0);
+  ctx.moveTo(3, -7);
+  ctx.lineTo(10, 0);
+  ctx.lineTo(3, 7);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = "#e0f2fe";
+  ctx.font = "bold 11px 'Trebuchet MS', sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("FORK (Click)", fork.x, fork.y - 35);
+
+  ctx.restore();
+}
+
 function drawRiverPath(level) {
+  if (level.hasBranches) {
+    drawBranchingRiverPaths(level);
+    return;
+  }
+
   const { p0, p1, p2, p3 } = getRiverCurvePoints(level);
   const progress = gameState.water.flowProgress;
 
@@ -2336,6 +2782,39 @@ function drawConnectedRiverSections() {
     ctx.fillStyle = p > 0.5 ? "#22c55e" : "#dc2626";
     ctx.beginPath();
     ctx.roundRect(-14, -10 - gateSlide, 28, 20, 4);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // -------------------------------------------------------
+  // Level 3 Connected Branch Sluice Visuals ("Boulder Gorge")
+  // -------------------------------------------------------
+  const northSluice = getSwitchBySection("north_sluice");
+  if (northSluice) {
+    const p = northSluice.animProgress;
+    ctx.save();
+    ctx.translate(745, 222);
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(-18, -16, 6, 32);
+    ctx.fillRect(12, -16, 6, 32);
+    ctx.fillStyle = p > 0.5 ? "#22c55e" : "#dc2626";
+    ctx.beginPath();
+    ctx.roundRect(-14, -10 - p * 20, 28, 20, 4);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const southGate = getSwitchBySection("south_gate");
+  if (southGate) {
+    const p = southGate.animProgress;
+    ctx.save();
+    ctx.translate(745, 555);
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(-18, -16, 6, 32);
+    ctx.fillRect(12, -16, 6, 32);
+    ctx.fillStyle = p > 0.5 ? "#22c55e" : "#dc2626";
+    ctx.beginPath();
+    ctx.roundRect(-14, -10 - p * 20, 28, 20, 4);
     ctx.fill();
     ctx.restore();
   }
