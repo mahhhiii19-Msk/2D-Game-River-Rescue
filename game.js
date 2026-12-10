@@ -213,9 +213,10 @@ function setupInputListeners() {
 // 6. UPDATE LOOP
 // ---------------------------------------------------------
 function update(dt) {
-  // Animate flowing water and drifting clouds continuously
+  // Animate flowing water, drifting clouds, and ambient wildlife continuously
   gameState.waterOffset = (gameState.waterOffset + dt * 65) % 1000;
   gameState.cloudOffset = (gameState.cloudOffset + dt * 18) % (GAME_WIDTH + 300);
+  gameState.ambientTime += dt;
 
   // Update click ripples
   for (let i = gameState.clickRipples.length - 1; i >= 0; i--) {
@@ -286,6 +287,65 @@ function drawClouds() {
   }
 }
 
+function drawMountains() {
+  // Far mountain range (cool misty blue-green)
+  ctx.save();
+  ctx.fillStyle = "#7aa5b8";
+  ctx.beginPath();
+  ctx.moveTo(0, 250);
+  ctx.lineTo(130, 118);
+  ctx.lineTo(275, 220);
+  ctx.lineTo(430, 96);
+  ctx.lineTo(610, 215);
+  ctx.lineTo(790, 112);
+  ctx.lineTo(960, 225);
+  ctx.lineTo(1140, 128);
+  ctx.lineTo(GAME_WIDTH, 210);
+  ctx.lineTo(GAME_WIDTH, 280);
+  ctx.lineTo(0, 280);
+  ctx.closePath();
+  ctx.fill();
+
+  // Snow / mist caps on tallest far peaks
+  ctx.fillStyle = "rgba(248, 250, 252, 0.8)";
+  const peaks = [
+    [130, 118, 38, 32],
+    [430, 96, 46, 38],
+    [790, 112, 42, 34],
+    [1140, 128, 34, 28],
+  ];
+  for (const [px, py, w, h] of peaks) {
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px - w, py + h);
+    ctx.lineTo(px - w * 0.3, py + h * 0.72);
+    ctx.lineTo(px, py + h * 0.95);
+    ctx.lineTo(px + w * 0.35, py + h * 0.7);
+    ctx.lineTo(px + w, py + h);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Closer mountain ridge (richer forest-teal)
+  ctx.fillStyle = "#4d7c6f";
+  ctx.beginPath();
+  ctx.moveTo(0, 265);
+  ctx.lineTo(95, 170);
+  ctx.lineTo(235, 240);
+  ctx.lineTo(360, 155);
+  ctx.lineTo(525, 245);
+  ctx.lineTo(695, 165);
+  ctx.lineTo(865, 245);
+  ctx.lineTo(1035, 175);
+  ctx.lineTo(1210, 240);
+  ctx.lineTo(GAME_WIDTH, 215);
+  ctx.lineTo(GAME_WIDTH, 285);
+  ctx.lineTo(0, 285);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawRollingHillsAndGround() {
   // Distant hills (lush green on left, warmer dry tones on right)
   const hillGrad = ctx.createLinearGradient(0, 180, GAME_WIDTH, 260);
@@ -296,9 +356,9 @@ function drawRollingHillsAndGround() {
   ctx.fillStyle = hillGrad;
   ctx.beginPath();
   ctx.moveTo(0, 260);
-  ctx.quadraticCurveTo(220, 165, 470, 235);
-  ctx.quadraticCurveTo(760, 170, 1010, 230);
-  ctx.quadraticCurveTo(1160, 195, GAME_WIDTH, 240);
+  ctx.quadraticCurveTo(220, 175, 470, 238);
+  ctx.quadraticCurveTo(760, 178, 1010, 232);
+  ctx.quadraticCurveTo(1160, 198, GAME_WIDTH, 242);
   ctx.lineTo(GAME_WIDTH, 340);
   ctx.lineTo(0, 340);
   ctx.closePath();
@@ -314,10 +374,15 @@ function drawRollingHillsAndGround() {
   ctx.fillStyle = groundGrad;
   ctx.fillRect(0, 250, GAME_WIDTH, GAME_HEIGHT - 250);
 
-  // Subtle soil / grass texture bands
-  ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+  // Soft meadow & soil contours
+  ctx.fillStyle = "rgba(134, 239, 172, 0.14)";
   ctx.beginPath();
-  ctx.ellipse(260, 560, 260, 75, 0, 0, Math.PI * 2);
+  ctx.ellipse(250, 560, 270, 80, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(163, 230, 53, 0.1)";
+  ctx.beginPath();
+  ctx.ellipse(580, 320, 220, 55, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = "rgba(120, 53, 15, 0.25)";
@@ -372,60 +437,300 @@ function drawRock(x, y, rx, ry, color = "#64748b") {
   ctx.restore();
 }
 
+function drawPineTree(x, y, scale, foliageColor = "#166534") {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // Trunk
+  ctx.fillStyle = "#78350f";
+  ctx.beginPath();
+  ctx.roundRect(-7, 16, 14, 34, 4);
+  ctx.fill();
+
+  // Three stacked pine tiers
+  ctx.fillStyle = foliageColor;
+  const tiers = [
+    [0, -48, 22, 32],
+    [0, -28, 30, 34],
+    [0, -6, 36, 34],
+  ];
+  for (const [tx, ty, halfW, h] of tiers) {
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(tx - halfW, ty + h);
+    ctx.lineTo(tx + halfW, ty + h);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawBush(x, y, scale = 1, color = "#16a34a") {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(-16, 4, 15, 0, Math.PI * 2);
+  ctx.arc(0, -4, 19, 0, Math.PI * 2);
+  ctx.arc(17, 4, 14, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+  ctx.beginPath();
+  ctx.arc(-4, -9, 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawFlowerCluster(x, y, petalColor = "#f472b6") {
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Small green leaves
+  ctx.fillStyle = "#15803d";
+  ctx.beginPath();
+  ctx.ellipse(-5, 4, 6, 3, -0.4, 0, Math.PI * 2);
+  ctx.ellipse(5, 4, 6, 3, 0.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 5 petals
+  ctx.fillStyle = petalColor;
+  for (let i = 0; i < 5; i++) {
+    const angle = (i * Math.PI * 2) / 5;
+    ctx.beginPath();
+    ctx.arc(Math.cos(angle) * 5, Math.sin(angle) * 5 - 3, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Center
+  ctx.fillStyle = "#fde047";
+  ctx.beginPath();
+  ctx.arc(0, -3, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawGrassTuft(x, y, color = "#15803d") {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = "round";
+
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(-5, -10, -8, -14);
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(0, -12, 1, -17);
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(6, -9, 9, -13);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawDecorativeLog(x, y, angle = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+
+  // Log body
+  ctx.fillStyle = "#78350f";
+  ctx.beginPath();
+  ctx.roundRect(-34, -10, 68, 20, 9);
+  ctx.fill();
+
+  // Bark highlight
+  ctx.fillStyle = "#92400e";
+  ctx.beginPath();
+  ctx.roundRect(-28, -6, 52, 6, 4);
+  ctx.fill();
+
+  // Cut end ring
+  ctx.fillStyle = "#fde68a";
+  ctx.beginPath();
+  ctx.ellipse(30, 0, 5, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Small moss patch on log
+  ctx.fillStyle = "#4ade80";
+  ctx.beginPath();
+  ctx.ellipse(-10, -8, 12, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ---------------------------------------------------------
+// DECORATIVE ENVIRONMENT OBJECTS (SEPARATE FROM GAMEPLAY OBSTACLES)
+// ---------------------------------------------------------
 function drawForestAndRocks() {
-  // Healthy green trees near the river source
-  drawCartoonTree(75, 245, 1.0, "#15803d");
-  drawCartoonTree(185, 215, 0.85, "#16a34a");
-  drawCartoonTree(310, 235, 0.95, "#22c55e");
+  // Background pine trees along the upper hillside
+  drawPineTree(55, 220, 0.85, "#166534");
+  drawPineTree(135, 200, 0.9, "#15803d");
+  drawPineTree(255, 210, 0.8, "#166534");
+  drawPineTree(410, 205, 0.78, "#3f6212");
+  drawPineTree(615, 208, 0.72, "#4d7c0f");
+  drawPineTree(810, 212, 0.7, "#65a30d");
+
+  // Healthy green deciduous trees near the river source & meadow
+  drawCartoonTree(75, 265, 1.0, "#15803d");
+  drawCartoonTree(195, 232, 0.85, "#16a34a");
+  drawCartoonTree(325, 245, 0.92, "#22c55e");
   drawCartoonTree(85, 595, 1.1, "#166534");
   drawCartoonTree(260, 625, 0.9, "#15803d");
 
   // Mid-valley trees
-  drawCartoonTree(520, 225, 0.8, "#4d7c0f");
-  drawCartoonTree(690, 240, 0.75, "#65a30d");
+  drawCartoonTree(520, 230, 0.82, "#4d7c0f");
+  drawCartoonTree(695, 242, 0.75, "#65a30d");
 
-  // Decorative rocks along the landscape
-  drawRock(220, 515, 26, 16, "#64748b");
-  drawRock(430, 320, 22, 14, "#475569");
-  drawRock(590, 565, 30, 18, "#64748b");
+  // Bushes
+  drawBush(125, 315, 0.95, "#16a34a");
+  drawBush(370, 280, 0.85, "#22c55e");
+  drawBush(175, 620, 1.05, "#15803d");
+  drawBush(470, 610, 0.9, "#4d7c0f");
+  drawBush(680, 290, 0.75, "#65a30d");
+
+  // Decorative logs (purely scenic, separate from future obstacles)
+  drawDecorativeLog(365, 555, -0.14);
+  drawDecorativeLog(640, 295, 0.1);
+
+  // Decorative rocks along the riverbanks and meadow
+  drawRock(230, 505, 24, 15, "#64748b");
+  drawRock(260, 514, 14, 10, "#94a3b8");
+  drawRock(430, 310, 22, 14, "#475569");
+  drawRock(590, 560, 28, 17, "#64748b");
+  drawRock(622, 568, 16, 11, "#94a3b8");
   drawRock(815, 315, 25, 15, "#78716c");
-  drawRock(930, 590, 28, 17, "#78716c");
+  drawRock(930, 585, 28, 17, "#78716c");
+  drawRock(965, 594, 15, 10, "#a8a29e");
+
+  // Grass tufts (lush green on left, dry golden-brown near destination)
+  const grassSpots = [
+    [150, 540, "#16a34a"],
+    [300, 485, "#15803d"],
+    [415, 590, "#4d7c0f"],
+    [545, 325, "#65a30d"],
+    [720, 560, "#854d0e"],
+    [910, 355, "#a16207"],
+    [1020, 605, "#854d0e"],
+    [1185, 565, "#92400e"],
+  ];
+  for (const [gx, gy, gColor] of grassSpots) {
+    drawGrassTuft(gx, gy, gColor);
+  }
+
+  // Colorful wildflowers on the lush side of the valley
+  drawFlowerCluster(210, 560, "#f472b6");
+  drawFlowerCluster(240, 578, "#fde047");
+  drawFlowerCluster(315, 515, "#c084fc");
+  drawFlowerCluster(495, 585, "#fb7185");
+  drawFlowerCluster(530, 350, "#facc15");
+  drawFlowerCluster(735, 485, "#f472b6");
 }
 
-function drawDryChannelPreview(level) {
+function drawRiverPath(level) {
   const { source, destination } = level;
 
-  // Dry riverbed path connecting source toward destination
+  // Control points for a smooth S-curve river flowing across the valley
+  const startX = source.x + 25;
+  const startY = source.y;
+  const cp1X = 440;
+  const cp1Y = source.y - 75;
+  const cp2X = 760;
+  const cp2Y = destination.y + 85;
+  const endX = destination.x - 45;
+  const endY = destination.y;
+
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  // Outer soil bank
+  // 1. Outer earthen riverbank
   ctx.strokeStyle = "#78350f";
-  ctx.lineWidth = 72;
+  ctx.lineWidth = 78;
   ctx.beginPath();
-  ctx.moveTo(source.x + 25, source.y);
-  ctx.bezierCurveTo(440, source.y - 60, 760, destination.y + 70, destination.x - 20, destination.y);
+  ctx.moveTo(startX, startY);
+  ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
   ctx.stroke();
 
-  // Inner dry sandy bed
+  // 2. Inner sandy bank edge
   ctx.strokeStyle = "#d97706";
-  ctx.lineWidth = 52;
+  ctx.lineWidth = 62;
   ctx.beginPath();
-  ctx.moveTo(source.x + 25, source.y);
-  ctx.bezierCurveTo(440, source.y - 60, 760, destination.y + 70, destination.x - 20, destination.y);
+  ctx.moveTo(startX, startY);
+  ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
   ctx.stroke();
 
-  // Subtle dashed flow guide for Phase 1 visual clarity
-  ctx.setLineDash([14, 14]);
-  ctx.lineDashOffset = -gameState.waterOffset * 0.4;
-  ctx.strokeStyle = "rgba(255, 248, 220, 0.35)";
-  ctx.lineWidth = 4;
+  // 3. Deep blue river water
+  ctx.strokeStyle = "#0284c7";
+  ctx.lineWidth = 48;
   ctx.beginPath();
-  ctx.moveTo(source.x + 55, source.y);
-  ctx.bezierCurveTo(440, source.y - 60, 760, destination.y + 70, destination.x - 55, destination.y);
+  ctx.moveTo(startX, startY);
+  ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
   ctx.stroke();
+
+  // 4. Brighter mid-stream blue water
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 28;
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
+  ctx.stroke();
+
+  // 5. Animated flowing white/cyan current streaks
+  ctx.setLineDash([22, 28]);
+  ctx.lineDashOffset = -gameState.waterOffset * 0.75;
+  ctx.strokeStyle = "rgba(224, 242, 254, 0.78)";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(startX + 20, startY);
+  ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX - 10, endY);
+  ctx.stroke();
+
+  ctx.setLineDash([12, 34]);
+  ctx.lineDashOffset = -gameState.waterOffset * 0.55 + 18;
+  ctx.strokeStyle = "rgba(186, 230, 253, 0.65)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(startX + 25, startY + 9);
+  ctx.bezierCurveTo(cp1X, cp1Y + 9, cp2X, cp2Y + 9, endX - 10, endY + 9);
+  ctx.stroke();
+
   ctx.restore();
+}
+
+function drawButterflies() {
+  for (const b of gameState.butterflies) {
+    const t = gameState.ambientTime * b.speed + b.phase;
+    const x = b.baseX + Math.sin(t) * 26;
+    const y = b.baseY + Math.cos(t * 1.6) * 14;
+    const wingFlap = 0.45 + Math.abs(Math.sin(t * 7)) * 0.65;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Left & right cartoon wings
+    ctx.fillStyle = b.color;
+    ctx.beginPath();
+    ctx.ellipse(-5 * wingFlap, -3, 6 * wingFlap, 5, -0.3, 0, Math.PI * 2);
+    ctx.ellipse(5 * wingFlap, -3, 6 * wingFlap, 5, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Body
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 1.8, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
 }
 
 function drawRiverSource(level) {
@@ -584,11 +889,13 @@ function render() {
 
   drawSkyAndSun();
   drawClouds();
+  drawMountains();
   drawRollingHillsAndGround();
-  drawDryChannelPreview(level);
+  drawRiverPath(level);
   drawForestAndRocks();
   drawRiverSource(level);
   drawDryEcosystem(level);
+  drawButterflies();
   drawClickRipples();
   drawLevelBanner(level);
 }
