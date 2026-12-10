@@ -16,8 +16,12 @@ const LEVELS = [
     name: "Whispering Spring",
     source: { x: 150, y: 390, radius: 58 },
     destination: { x: 1120, y: 455, radius: 74 },
-    // Placeholder obstacle slots for future phases
-    obstacles: [],
+    // Phase 4: Gameplay obstacles placed along the river path (t = 0..1)
+    obstacles: [
+      { id: "obs-rock-1", type: "rock", t: 0.27, radius: 34, points: 100 },
+      { id: "obs-log-1", type: "log", t: 0.54, radius: 36, points: 150 },
+      { id: "obs-mud-1", type: "mud", t: 0.80, radius: 34, points: 120 },
+    ],
   },
   {
     id: 2,
@@ -63,6 +67,14 @@ const hudScore = document.getElementById("hud-score");
 const hudTimer = document.getElementById("hud-timer");
 const restartBtn = document.getElementById("restart-btn");
 
+// Phase 4: Level completion overlay elements
+const completionScreen = document.getElementById("completion-screen");
+const completionTitle = document.getElementById("completion-title");
+const completionScore = document.getElementById("completion-score");
+const continueBtn = document.getElementById("continue-btn");
+const completionRestartBtn = document.getElementById("completion-restart-btn");
+const continueNote = document.getElementById("continue-note");
+
 // ---------------------------------------------------------
 // 3. GAME STATE
 // ---------------------------------------------------------
@@ -99,11 +111,18 @@ const gameState = {
     x: -1,
     y: -1,
     isInside: false,
-    hoverTarget: null, // "source" | "destination" | null
+    hoverTarget: null, // "source" | "destination" | "obstacle" | null
   },
 
   // Visual click ripple feedback
   clickRipples: [],
+
+  // Phase 4: Gameplay obstacles, removal particles & completion state
+  obstacles: [],
+  hoveredObstacleId: null,
+  removalParticles: [],
+  restorationProgress: 0,
+  levelCompleted: false,
 };
 
 // ---------------------------------------------------------
@@ -113,11 +132,36 @@ function getCurrentLevel() {
   return LEVELS[gameState.currentLevelIndex];
 }
 
+function buildLevelObstacles(level) {
+  const { p0, p1, p2, p3 } = getRiverCurvePoints(level);
+  return level.obstacles.map((obs) => {
+    const pos = getPointOnCubicBezier(obs.t, p0, p1, p2, p3);
+    const angle = getTangentOnCubicBezier(obs.t, p0, p1, p2, p3);
+    return {
+      ...obs,
+      x: pos.x,
+      y: pos.y,
+      angle,
+      removed: false,
+      removing: false,
+      removeProgress: 0,
+      scored: false,
+    };
+  });
+}
+
 function loadLevel(levelIndex) {
   const safeIndex = Math.max(0, Math.min(levelIndex, LEVELS.length - 1));
+  const level = LEVELS[safeIndex];
+
   gameState.currentLevelIndex = safeIndex;
   gameState.elapsedTime = 0;
   gameState.clickRipples = [];
+  gameState.removalParticles = [];
+  gameState.hoveredObstacleId = null;
+  gameState.restorationProgress = 0;
+  gameState.levelCompleted = false;
+  gameState.obstacles = buildLevelObstacles(level);
 
   // Reset Phase 3 water-flow state for the level
   gameState.water.isFlowing = true;
@@ -125,6 +169,8 @@ function loadLevel(levelIndex) {
   gameState.water.hasReachedDestination = false;
   gameState.water.isDestinationActivated = false;
 
+  completionScreen.classList.add("hidden");
+  continueNote.classList.add("hidden");
   updateHUD();
 }
 
@@ -138,7 +184,19 @@ function startGame() {
 }
 
 function restartLevel() {
+  gameState.score = 0;
   loadLevel(gameState.currentLevelIndex);
+}
+
+function completeLevel() {
+  if (gameState.levelCompleted) return;
+  gameState.levelCompleted = true;
+  gameState.hoveredObstacleId = null;
+
+  const level = getCurrentLevel();
+  completionTitle.textContent = `LEVEL ${level.id} COMPLETED`;
+  completionScore.textContent = String(gameState.score);
+  completionScreen.classList.remove("hidden");
 }
 
 function formatTime(totalSeconds) {
@@ -175,13 +233,24 @@ function isPointInCircle(px, py, cx, cy, radius) {
 }
 
 function updateMouseHover() {
-  if (!gameState.mouse.isInside) {
+  if (!gameState.mouse.isInside || gameState.levelCompleted) {
     gameState.mouse.hoverTarget = null;
+    gameState.hoveredObstacleId = null;
     return;
   }
 
   const level = getCurrentLevel();
   const { x, y } = gameState.mouse;
+
+  // Check interactive gameplay obstacles first
+  for (const obs of gameState.obstacles) {
+    if (!obs.removed && isPointInCircle(x, y, obs.x, obs.y, obs.radius + 8)) {
+      gameState.mouse.hoverTarget = "obstacle";
+      gameState.hoveredObstacleId = obs.id;
+      return;
+    }
+  }
+  gameState.hoveredObstacleId = null;
 
   if (isPointInCircle(x, y, level.source.x, level.source.y, level.source.radius + 14)) {
     gameState.mouse.hoverTarget = "source";
@@ -194,9 +263,51 @@ function updateMouseHover() {
   }
 }
 
+function removeObstacle(obstacle) {
+  if (obstacle.removed || obstacle.removing || gameState.levelCompleted) return;
+
+  // Update obstacle state immediately
+  obstacle.removed = true;
+  obstacle.removing = true;
+  obstacle.removeProgress = 0;
+
+  // Award points once (prevent duplicate points)
+  if (!obstacle.scored) {
+    obstacle.scored = true;
+    gameState.score += obstacle.points;
+    updateHUD();
+  }
+
+  // Spawn simple splash/earth removal particles
+  const particleColor =
+    obstacle.type === "rock"
+      ? "#94a3b8"
+      : obstacle.type === "log"
+        ? "#b45309"
+        : "#78350f";
+
+  for (let i = 0; i < 10; i++) {
+    const angle = (i / 10) * Math.PI * 2;
+    const speed = 45 + (i % 3) * 25;
+    gameState.removalParticles.push({
+      x: obstacle.x,
+      y: obstacle.y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 15,
+      size: 5 + (i % 3) * 2,
+      alpha: 1,
+      color: particleColor,
+    });
+  }
+}
+
 function setupInputListeners() {
   playBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", restartLevel);
+  completionRestartBtn.addEventListener("click", restartLevel);
+  continueBtn.addEventListener("click", () => {
+    continueNote.classList.remove("hidden");
+  });
 
   canvas.addEventListener("mousemove", (event) => {
     const pos = getCanvasCoordinates(event);
@@ -209,13 +320,23 @@ function setupInputListeners() {
   canvas.addEventListener("mouseleave", () => {
     gameState.mouse.isInside = false;
     gameState.mouse.hoverTarget = null;
+    gameState.hoveredObstacleId = null;
   });
 
   canvas.addEventListener("click", (event) => {
-    if (gameState.screen !== "playing") return;
+    if (gameState.screen !== "playing" || gameState.levelCompleted) return;
 
     const pos = getCanvasCoordinates(event);
-    // Add a visual ripple so basic mouse interaction is clearly visible
+
+    // Check if the player clicked an active gameplay obstacle
+    for (const obs of gameState.obstacles) {
+      if (!obs.removed && isPointInCircle(pos.x, pos.y, obs.x, obs.y, obs.radius + 8)) {
+        removeObstacle(obs);
+        break;
+      }
+    }
+
+    // Add a visual ripple so mouse clicks remain responsive
     gameState.clickRipples.push({
       x: pos.x,
       y: pos.y,
@@ -265,8 +386,28 @@ function getTangentOnCubicBezier(t, p0, p1, p2, p3) {
   return Math.atan2(dy, dx);
 }
 
+function getMaxAllowedWaterProgress() {
+  let minBlockedT = 1.0;
+
+  for (const obs of gameState.obstacles) {
+    if (!obs.removed && obs.t < minBlockedT) {
+      minBlockedT = obs.t;
+    }
+  }
+
+  // If an obstacle is blocking the river, stop water right in front of it
+  if (minBlockedT < 1.0) {
+    return Math.max(0.05, minBlockedT - 0.045);
+  }
+  return 1.0;
+}
+
+function isRiverPathClear() {
+  return gameState.obstacles.every((obs) => obs.removed);
+}
+
 function checkDestinationReached() {
-  if (gameState.water.flowProgress >= 1) {
+  if (isRiverPathClear() && gameState.water.flowProgress >= 1) {
     gameState.water.flowProgress = 1;
     gameState.water.hasReachedDestination = true;
     gameState.water.isDestinationActivated = true;
@@ -292,17 +433,52 @@ function update(dt) {
     }
   }
 
-  // Advance timer and water-flow progress while actively playing
+  // Update obstacle removal animations
+  for (const obs of gameState.obstacles) {
+    if (obs.removing) {
+      obs.removeProgress = Math.min(1, obs.removeProgress + dt * 3.4);
+      if (obs.removeProgress >= 1) {
+        obs.removing = false;
+      }
+    }
+  }
+
+  // Update removal splash/earth particles
+  for (let i = gameState.removalParticles.length - 1; i >= 0; i--) {
+    const p = gameState.removalParticles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 120 * dt;
+    p.alpha -= dt * 2.1;
+    if (p.alpha <= 0) {
+      gameState.removalParticles.splice(i, 1);
+    }
+  }
+
+  // Advance timer, water-flow progress, and restoration while actively playing
   if (gameState.screen === "playing") {
-    gameState.elapsedTime += dt;
-    hudTimer.textContent = formatTime(gameState.elapsedTime);
+    if (!gameState.levelCompleted) {
+      gameState.elapsedTime += dt;
+      hudTimer.textContent = formatTime(gameState.elapsedTime);
+    }
 
     if (gameState.water.isFlowing && !gameState.water.hasReachedDestination) {
-      gameState.water.flowProgress = Math.min(
-        1,
-        gameState.water.flowProgress + dt * gameState.water.flowSpeed
-      );
+      const maxProgress = getMaxAllowedWaterProgress();
+      if (gameState.water.flowProgress < maxProgress) {
+        gameState.water.flowProgress = Math.min(
+          maxProgress,
+          gameState.water.flowProgress + dt * gameState.water.flowSpeed
+        );
+      }
       checkDestinationReached();
+    }
+
+    // Animate ecosystem restoration once water reaches the destination
+    if (gameState.water.isDestinationActivated && !gameState.levelCompleted) {
+      gameState.restorationProgress = Math.min(1, gameState.restorationProgress + dt * 0.9);
+      if (gameState.restorationProgress >= 1) {
+        completeLevel();
+      }
     }
   }
 }
@@ -919,16 +1095,134 @@ function drawRiverSource(level) {
   ctx.restore();
 }
 
+function drawObstacles() {
+  if (gameState.screen !== "playing") return;
+
+  for (const obs of gameState.obstacles) {
+    if (obs.removed && !obs.removing) continue;
+
+    const isHovered = !obs.removed && gameState.hoveredObstacleId === obs.id;
+    const scale = obs.removing ? Math.max(0.05, 1 - obs.removeProgress) : isHovered ? 1.08 : 1;
+    const alpha = obs.removing ? Math.max(0, 1 - obs.removeProgress) : 1;
+
+    ctx.save();
+    ctx.translate(obs.x, obs.y);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = alpha;
+
+    // Interactive target ring so gameplay obstacles look clearly clickable
+    const pulse = 0.5 + 0.5 * Math.sin(gameState.ambientTime * 4);
+    ctx.strokeStyle = isHovered
+      ? "#fde047"
+      : `rgba(254, 240, 138, ${0.4 + pulse * 0.35})`;
+    ctx.lineWidth = isHovered ? 4 : 2.5;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, obs.radius + 7, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (obs.type === "rock") {
+      // Heavy river boulder obstacle
+      ctx.fillStyle = "#475569";
+      ctx.beginPath();
+      ctx.arc(0, 2, obs.radius - 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#64748b";
+      ctx.beginPath();
+      ctx.ellipse(-5, -4, obs.radius * 0.72, obs.radius * 0.58, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+      ctx.beginPath();
+      ctx.ellipse(-10, -12, 11, 6, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === "log") {
+      // Fallen timber blocking across the river
+      ctx.save();
+      ctx.rotate(obs.angle + Math.PI / 2);
+      ctx.fillStyle = "#78350f";
+      ctx.beginPath();
+      ctx.roundRect(-38, -14, 76, 28, 12);
+      ctx.fill();
+
+      ctx.fillStyle = "#92400e";
+      ctx.beginPath();
+      ctx.roundRect(-30, -8, 56, 8, 5);
+      ctx.fill();
+
+      ctx.fillStyle = "#fde68a";
+      ctx.beginPath();
+      ctx.ellipse(34, 0, 6, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (obs.type === "mud") {
+      // Thick mud block mound
+      ctx.fillStyle = "#78350f";
+      ctx.beginPath();
+      ctx.ellipse(0, 4, obs.radius, obs.radius * 0.78, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#92400e";
+      ctx.beginPath();
+      ctx.ellipse(-4, -3, obs.radius * 0.76, obs.radius * 0.56, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#b45309";
+      ctx.beginPath();
+      ctx.ellipse(-10, -8, 10, 6, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Hover label
+    if (isHovered && !obs.removing) {
+      ctx.fillStyle = "rgba(15, 38, 24, 0.85)";
+      ctx.beginPath();
+      ctx.roundRect(-44, -obs.radius - 32, 88, 22, 11);
+      ctx.fill();
+
+      ctx.fillStyle = "#fde047";
+      ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`Clear +${obs.points}`, 0, -obs.radius - 21);
+    }
+
+    ctx.restore();
+  }
+}
+
+function drawRemovalParticles() {
+  for (const p of gameState.removalParticles) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.alpha);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 function drawDryEcosystem(level) {
   const { x, y, radius } = level.destination;
   const isHovered = gameState.mouse.hoverTarget === "destination";
   const isActivated = gameState.water.isDestinationActivated;
+  const restore = gameState.restorationProgress;
 
   ctx.save();
 
-  // Parched basin outline (or gentle hydrated glow once water arrives)
+  // Ground halo around destination: dry amber before water, lush green grass when restored
+  if (isActivated && restore > 0) {
+    ctx.fillStyle = `rgba(74, 222, 128, ${0.45 * restore})`;
+    ctx.beginPath();
+    ctx.arc(x, y, radius + 36 * restore, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   ctx.fillStyle = isActivated
-    ? "rgba(56, 189, 248, 0.35)"
+    ? "rgba(56, 189, 248, 0.4)"
     : isHovered
       ? "rgba(251, 191, 36, 0.35)"
       : "rgba(180, 83, 9, 0.35)";
@@ -936,15 +1230,16 @@ function drawDryEcosystem(level) {
   ctx.arc(x, y, radius + 10, 0, Math.PI * 2);
   ctx.fill();
 
-  // Dry cracked earth basin
-  ctx.fillStyle = isActivated ? "#0369a1" : "#92400e";
+  // Outer ring: transitions from dry earth to lush green grass bank
+  ctx.fillStyle = isActivated ? "#16a34a" : "#92400e";
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
   ctx.fill();
 
+  // Inner basin: dry cracked earth vs vibrant blue water pool
   ctx.fillStyle = isActivated ? "#0ea5e9" : "#b45309";
   ctx.beginPath();
-  ctx.arc(x, y, radius - 10, 0, Math.PI * 2);
+  ctx.arc(x, y, radius - 12, 0, Math.PI * 2);
   ctx.fill();
 
   if (!isActivated) {
@@ -973,7 +1268,7 @@ function drawDryEcosystem(level) {
     ctx.ellipse(x + 15, y - 15, 9, 5, 0.5, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    // Activated water ripple & revived green sprout
+    // Activated water ripple
     const pulse = (gameState.ambientTime * 1.4) % 1;
     ctx.strokeStyle = `rgba(224, 242, 254, ${0.85 - pulse * 0.7})`;
     ctx.lineWidth = 3;
@@ -981,25 +1276,26 @@ function drawDryEcosystem(level) {
     ctx.arc(x, y, 16 + pulse * (radius - 22), 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = "#22c55e";
-    ctx.lineWidth = 4;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(x, y + 18);
-    ctx.quadraticCurveTo(x, y - 10, x + 4, y - 22);
-    ctx.stroke();
-
-    ctx.fillStyle = "#4ade80";
-    ctx.beginPath();
-    ctx.ellipse(x + 12, y - 20, 10, 5, -0.4, 0, Math.PI * 2);
-    ctx.ellipse(x - 8, y - 12, 9, 5, 0.4, 0, Math.PI * 2);
-    ctx.fill();
+    // Blooming green plants & colorful flowers around the restored ecosystem
+    const plantScale = Math.min(1, restore * 1.2);
+    if (plantScale > 0.05) {
+      const blooms = [
+        [x - radius + 6, y - 24, "#f472b6"],
+        [x + radius - 8, y - 28, "#fde047"],
+        [x - radius + 12, y + 34, "#c084fc"],
+        [x + radius - 10, y + 30, "#fb7185"],
+      ];
+      for (const [bx, by, bColor] of blooms) {
+        drawGrassTuft(bx, by + 6, "#15803d");
+        drawFlowerCluster(bx, by, bColor);
+      }
+    }
   }
 
   // Dashed target ring
   ctx.setLineDash([8, 6]);
   ctx.strokeStyle = isActivated
-    ? "#7dd3fc"
+    ? "#86efac"
     : isHovered
       ? "#fde047"
       : "rgba(254, 243, 199, 0.65)";
@@ -1010,10 +1306,10 @@ function drawDryEcosystem(level) {
   ctx.setLineDash([]);
 
   // Label
-  ctx.fillStyle = isActivated ? "#e0f2fe" : "#fef3c7";
+  ctx.fillStyle = isActivated ? "#dcfce7" : "#fef3c7";
   ctx.font = "bold 15px 'Trebuchet MS', sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(isActivated ? "ECOSYSTEM REACHED" : "DRY ECOSYSTEM", x, y - radius - 18);
+  ctx.fillText(isActivated ? "ECOSYSTEM RESTORED!" : "DRY ECOSYSTEM", x, y - radius - 18);
 
   ctx.restore();
 }
@@ -1034,16 +1330,20 @@ function drawLevelBanner(level) {
   if (gameState.screen !== "playing") return;
 
   ctx.save();
-  ctx.fillStyle = "rgba(15, 38, 24, 0.65)";
+  ctx.fillStyle = "rgba(15, 38, 24, 0.72)";
   ctx.beginPath();
-  ctx.roundRect(GAME_WIDTH / 2 - 170, GAME_HEIGHT - 54, 340, 36, 18);
+  ctx.roundRect(GAME_WIDTH / 2 - 280, GAME_HEIGHT - 54, 560, 36, 18);
   ctx.fill();
 
   ctx.fillStyle = "#ecfdf5";
   ctx.font = "bold 15px 'Trebuchet MS', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(`Level ${level.id}: ${level.name}`, GAME_WIDTH / 2, GAME_HEIGHT - 36);
+  ctx.fillText(
+    `Level ${level.id}: ${level.name}  •  Click the obstacles to clear the river!`,
+    GAME_WIDTH / 2,
+    GAME_HEIGHT - 36
+  );
   ctx.restore();
 }
 
@@ -1057,6 +1357,8 @@ function render() {
   drawMountains();
   drawRollingHillsAndGround();
   drawRiverPath(level);
+  drawObstacles();
+  drawRemovalParticles();
   drawForestAndRocks();
   drawRiverSource(level);
   drawDryEcosystem(level);
