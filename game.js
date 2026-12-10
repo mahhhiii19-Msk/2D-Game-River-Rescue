@@ -102,10 +102,90 @@ const LEVELS = [
   {
     id: 2,
     name: "Mossy Bend",
+    theme: "mossy",
     source: { x: 140, y: 310, radius: 58 },
     destination: { x: 1125, y: 500, radius: 74 },
-    obstacles: [],
-    switches: [],
+    curveOffsets: { cp1X: 455, cp1Y: 475, cp2X: 790, cp2Y: 255 },
+    obstacles: [
+      {
+        id: "obs-2-rock",
+        type: "rock",
+        label: "Mossy Boulder",
+        t: 0.22,
+        radius: 34,
+        points: 120,
+        toolCost: 1,
+        requiresSwitchActive: null,
+        unlocksHint: "Mossy Lever & Stone Switch unlocked!",
+      },
+      {
+        id: "obs-2-log",
+        type: "log",
+        label: "Heavy Timber",
+        t: 0.50,
+        radius: 36,
+        points: 160,
+        toolCost: 1,
+        requiresSwitchActive: "sw-2-lever",
+        unlockMessage: "Locked! Activate the Mossy Lever first.",
+        unlocksHint: "Bend Gate Switch unlocked!",
+      },
+      {
+        id: "obs-2-mud",
+        type: "mud",
+        label: "Canyon Mudslide",
+        t: 0.78,
+        radius: 35,
+        points: 180,
+        toolCost: 1,
+        requiresSwitchActive: "sw-2-gate",
+        unlockMessage: "Locked! Activate the Bend Gate Switch first.",
+      },
+    ],
+    switches: [
+      {
+        id: "sw-2-lever",
+        type: "wooden_lever",
+        label: "Mossy Lever",
+        x: 390,
+        y: 265,
+        radius: 28,
+        energyCost: 20,
+        connectedSection: "mossy_channel",
+        requiresObstacleCleared: "obs-2-rock",
+        lockMessage: "Locked! Clear the Mossy Boulder first.",
+        activeMessage: "Mossy Lever Activated: Heavy Timber is now accessible!",
+        inactiveMessage: "Mossy Lever Deactivated.",
+      },
+      {
+        id: "sw-2-stone",
+        type: "stone_pressure",
+        label: "Canyon Stone Switch",
+        x: 560,
+        y: 545,
+        radius: 28,
+        energyCost: 15,
+        connectedSection: "canyon_bypass",
+        requiresObstacleCleared: "obs-2-rock",
+        lockMessage: "Locked! Clear the Mossy Boulder first.",
+        activeMessage: "Canyon Bypass Flowing! (Watch your Energy!)",
+        inactiveMessage: "Canyon Bypass Paused.",
+      },
+      {
+        id: "sw-2-gate",
+        type: "water_gate",
+        label: "Bend Gate Switch",
+        x: 870,
+        y: 345,
+        radius: 28,
+        energyCost: 25,
+        connectedSection: "bend_gate",
+        requiresObstacleCleared: "obs-2-log",
+        lockMessage: "Locked! Clear the Heavy Timber first.",
+        activeMessage: "Bend Gate Opened! Canyon Mudslide is now accessible!",
+        inactiveMessage: "Bend Gate Closed.",
+      },
+    ],
     resources: { energy: 50, tools: 3, waterReserve: 95 },
   },
   {
@@ -161,13 +241,29 @@ const hudWaterPill = document.getElementById("hud-water-pill");
 const hudWaterBar = document.getElementById("hud-water-bar");
 const hudWaterText = document.getElementById("hud-water-text");
 
-// Phase 4: Level completion overlay elements
+// Phase 4 & 8: Level completion / victory overlay elements
 const completionScreen = document.getElementById("completion-screen");
+const completionBadge = document.getElementById("completion-badge");
 const completionTitle = document.getElementById("completion-title");
+const completionSubtitle = document.getElementById("completion-subtitle");
 const completionScore = document.getElementById("completion-score");
+const victorySummary = document.getElementById("victory-summary");
 const continueBtn = document.getElementById("continue-btn");
 const completionRestartBtn = document.getElementById("completion-restart-btn");
+const victoryLevelsBtn = document.getElementById("victory-levels-btn");
 const continueNote = document.getElementById("continue-note");
+
+// Phase 8: Level Select & Level Introduction elements
+const openLevelsBtn = document.getElementById("open-levels-btn");
+const levelSelectScreen = document.getElementById("level-select-screen");
+const levelSelectGrid = document.getElementById("level-select-grid");
+const closeLevelsBtn = document.getElementById("close-levels-btn");
+const levelIntroScreen = document.getElementById("level-intro-screen");
+const introBadge = document.getElementById("intro-badge");
+const introTitle = document.getElementById("intro-title");
+const introSubtitle = document.getElementById("intro-subtitle");
+const introResources = document.getElementById("intro-resources");
+const startLevelBtn = document.getElementById("start-level-btn");
 
 // ---------------------------------------------------------
 // 3. GAME STATE
@@ -175,6 +271,8 @@ const continueNote = document.getElementById("continue-note");
 const gameState = {
   screen: "welcome", // "welcome" | "playing"
   currentLevelIndex: 0,
+  unlockedLevel: 1, // Level 2 unlocks after completing Level 1
+  completedLevels: {},
   score: 0,
   elapsedTime: 0, // seconds
   lastTimestamp: 0,
@@ -524,13 +622,94 @@ function loadLevel(levelIndex) {
   updateHUD();
 }
 
-function startGame() {
+function startSelectedLevel(levelIndex) {
   gameState.screen = "playing";
   gameState.score = 0;
-  loadLevel(0);
+  loadLevel(levelIndex);
 
   welcomeScreen.classList.add("hidden");
+  levelSelectScreen.classList.add("hidden");
+  levelIntroScreen.classList.add("hidden");
   hudElement.classList.remove("hidden");
+}
+
+function openLevelIntro(levelIndex) {
+  const level = LEVELS[levelIndex];
+  if (!level) return;
+
+  const res = level.resources || { energy: 50, tools: 3, waterReserve: 95 };
+  introBadge.textContent = `Level ${level.id} Unlocked!`;
+  introTitle.textContent = `LEVEL ${level.id}: ${level.name.toUpperCase()}`;
+  introSubtitle.textContent =
+    level.id === 2
+      ? "Clear the Mossy Bend obstacles and activate the right switches without wasting Energy!"
+      : "Clear the obstacles and guide the flowing river back to the dry ecosystem.";
+
+  introResources.innerHTML = `
+    <span class="intro-res-chip">⚡ ${res.energy} Energy</span>
+    <span class="intro-res-chip">🔧 ${res.tools} Tools</span>
+    <span class="intro-res-chip">💧 ${res.waterReserve}% Water</span>
+  `;
+
+  startLevelBtn.textContent = `▶ Start Level ${level.id}`;
+  startLevelBtn.dataset.levelIndex = String(levelIndex);
+
+  completionScreen.classList.add("hidden");
+  levelSelectScreen.classList.add("hidden");
+  welcomeScreen.classList.add("hidden");
+  levelIntroScreen.classList.remove("hidden");
+}
+
+function renderLevelSelectGrid() {
+  levelSelectGrid.innerHTML = "";
+
+  LEVELS.forEach((lvl, idx) => {
+    const isImplemented = lvl.id <= 2;
+    const isUnlocked = isImplemented && lvl.id <= gameState.unlockedLevel;
+    const isCompleted = Boolean(gameState.completedLevels[lvl.id]);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "level-tile";
+    btn.disabled = !isUnlocked;
+
+    const statusText = !isImplemented
+      ? "Coming Soon"
+      : isCompleted
+        ? "✓ Completed"
+        : isUnlocked
+          ? "Unlocked"
+          : "🔒 Locked";
+
+    btn.innerHTML = `
+      <span class="level-tile-num">Level ${lvl.id}</span>
+      <span class="level-tile-name">${lvl.name}</span>
+      <span class="level-tile-status">${statusText}</span>
+    `;
+
+    if (isUnlocked) {
+      btn.addEventListener("click", () => {
+        if (lvl.id === 2) {
+          openLevelIntro(idx);
+        } else {
+          startSelectedLevel(idx);
+        }
+      });
+    }
+
+    levelSelectGrid.appendChild(btn);
+  });
+}
+
+function openLevelSelect() {
+  renderLevelSelectGrid();
+  completionScreen.classList.add("hidden");
+  levelIntroScreen.classList.add("hidden");
+  levelSelectScreen.classList.remove("hidden");
+}
+
+function startGame() {
+  startSelectedLevel(0);
 }
 
 function restartLevel() {
@@ -544,7 +723,40 @@ function completeLevel() {
   gameState.hoveredObstacleId = null;
 
   const level = getCurrentLevel();
-  completionTitle.textContent = `LEVEL ${level.id} COMPLETED`;
+  gameState.completedLevels[level.id] = true;
+
+  if (level.id === 1) {
+    gameState.unlockedLevel = Math.max(gameState.unlockedLevel, 2);
+    completionBadge.textContent = "Ecosystem Restored!";
+    completionTitle.textContent = "LEVEL 1 COMPLETED";
+    completionSubtitle.textContent =
+      "The river reached the valley and brought life back to the ecosystem!";
+    victorySummary.classList.add("hidden");
+    continueNote.classList.add("hidden");
+    continueBtn.classList.remove("hidden");
+    completionRestartBtn.textContent = "↻ Restart Level";
+    victoryLevelsBtn.classList.add("hidden");
+  } else if (level.id === 2) {
+    const clearedCount = gameState.obstacles.filter((o) => o.removed).length;
+    const activeSwitches = gameState.switches.filter((s) => s.isActive).length;
+    const r = gameState.resources;
+    const waterPct = r.maxWaterReserve > 0 ? Math.ceil((r.waterReserve / r.maxWaterReserve) * 100) : 0;
+
+    completionBadge.textContent = "Mossy Bend Restored!";
+    completionTitle.textContent = "LEVEL 2 VICTORY!";
+    completionSubtitle.textContent =
+      "You mastered the combined obstacle, switch, and resource puzzles!";
+    victorySummary.innerHTML = `
+      <div><strong>Objectives:</strong> ${clearedCount}/${gameState.obstacles.length} Obstacles Cleared • ${activeSwitches} Switches Activated • Ecosystem Restored</div>
+      <div><strong>Remaining Resources:</strong> ⚡ ${Math.ceil(r.energy)}/${r.maxEnergy} Energy • 🔧 ${r.tools}/${r.maxTools} Tools • 💧 ${waterPct}% Water</div>
+    `;
+    victorySummary.classList.remove("hidden");
+    continueNote.classList.add("hidden");
+    continueBtn.classList.add("hidden");
+    completionRestartBtn.textContent = "↻ Replay Level 2";
+    victoryLevelsBtn.classList.remove("hidden");
+  }
+
   completionScore.textContent = String(gameState.score);
   completionScreen.classList.remove("hidden");
 }
@@ -691,9 +903,30 @@ function setupInputListeners() {
   playBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", restartLevel);
   completionRestartBtn.addEventListener("click", restartLevel);
+
   continueBtn.addEventListener("click", () => {
-    continueNote.classList.remove("hidden");
+    const current = getCurrentLevel();
+    if (current.id === 1 && gameState.unlockedLevel >= 2) {
+      openLevelIntro(1);
+    } else {
+      continueNote.classList.remove("hidden");
+    }
   });
+
+  openLevelsBtn.addEventListener("click", openLevelSelect);
+  closeLevelsBtn.addEventListener("click", () => {
+    levelSelectScreen.classList.add("hidden");
+    if (gameState.screen === "welcome") {
+      welcomeScreen.classList.remove("hidden");
+    }
+  });
+
+  startLevelBtn.addEventListener("click", () => {
+    const idx = Number(startLevelBtn.dataset.levelIndex || 1);
+    startSelectedLevel(idx);
+  });
+
+  victoryLevelsBtn.addEventListener("click", openLevelSelect);
 
   canvas.addEventListener("mousemove", (event) => {
     const pos = getCanvasCoordinates(event);
@@ -749,11 +982,11 @@ function setupInputListeners() {
 // 5B. RIVER CURVE & WATER-FLOW HELPERS (PHASE 3)
 // ---------------------------------------------------------
 function getRiverCurvePoints(level) {
-  const { source, destination } = level;
+  const { source, destination, curveOffsets } = level;
   return {
     p0: { x: source.x + 25, y: source.y },
-    p1: { x: 440, y: source.y - 75 },
-    p2: { x: 760, y: destination.y + 85 },
+    p1: curveOffsets ? { x: curveOffsets.cp1X, y: curveOffsets.cp1Y } : { x: 440, y: source.y - 75 },
+    p2: curveOffsets ? { x: curveOffsets.cp2X, y: curveOffsets.cp2Y } : { x: 760, y: destination.y + 85 },
     p3: { x: destination.x - 45, y: destination.y },
   };
 }
@@ -923,23 +1156,34 @@ function update(dt) {
 // 7. RENDERING (2D CARTOON NATURE ENVIRONMENT)
 // ---------------------------------------------------------
 function drawSkyAndSun() {
+  const isMossy = getCurrentLevel().theme === "mossy";
   const skyGrad = ctx.createLinearGradient(0, 0, 0, 320);
-  skyGrad.addColorStop(0, "#67c6f3");
-  skyGrad.addColorStop(0.65, "#bae6fd");
-  skyGrad.addColorStop(1, "#e0f7e9");
+
+  if (isMossy) {
+    // Warm golden-emerald canyon sky for Level 2
+    skyGrad.addColorStop(0, "#38bdf8");
+    skyGrad.addColorStop(0.6, "#a7f3d0");
+    skyGrad.addColorStop(1, "#fef3c7");
+  } else {
+    skyGrad.addColorStop(0, "#67c6f3");
+    skyGrad.addColorStop(0.65, "#bae6fd");
+    skyGrad.addColorStop(1, "#e0f7e9");
+  }
+
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, GAME_WIDTH, 320);
 
   // Warm cartoon sun
+  const sunX = isMossy ? 220 : 1090;
   ctx.save();
   ctx.fillStyle = "rgba(253, 224, 71, 0.28)";
   ctx.beginPath();
-  ctx.arc(1090, 95, 68, 0, Math.PI * 2);
+  ctx.arc(sunX, 95, 68, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = "#fde047";
   ctx.beginPath();
-  ctx.arc(1090, 95, 44, 0, Math.PI * 2);
+  ctx.arc(sunX, 95, 44, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -1031,11 +1275,19 @@ function drawMountains() {
 }
 
 function drawRollingHillsAndGround() {
+  const isMossy = getCurrentLevel().theme === "mossy";
+
   // Distant hills (lush green on left, warmer dry tones on right)
   const hillGrad = ctx.createLinearGradient(0, 180, GAME_WIDTH, 260);
-  hillGrad.addColorStop(0, "#4ade80");
-  hillGrad.addColorStop(0.55, "#65a30d");
-  hillGrad.addColorStop(1, "#ca8a04");
+  if (isMossy) {
+    hillGrad.addColorStop(0, "#10b981");
+    hillGrad.addColorStop(0.55, "#4d7c0f");
+    hillGrad.addColorStop(1, "#b45309");
+  } else {
+    hillGrad.addColorStop(0, "#4ade80");
+    hillGrad.addColorStop(0.55, "#65a30d");
+    hillGrad.addColorStop(1, "#ca8a04");
+  }
 
   ctx.fillStyle = hillGrad;
   ctx.beginPath();
@@ -1050,10 +1302,17 @@ function drawRollingHillsAndGround() {
 
   // Midground forest meadow transitioning to dry ecosystem soil
   const groundGrad = ctx.createLinearGradient(0, 260, GAME_WIDTH, 260);
-  groundGrad.addColorStop(0, "#22c55e");
-  groundGrad.addColorStop(0.45, "#4d7c0f");
-  groundGrad.addColorStop(0.75, "#a16207");
-  groundGrad.addColorStop(1, "#b45309");
+  if (isMossy) {
+    groundGrad.addColorStop(0, "#15803d");
+    groundGrad.addColorStop(0.45, "#3f6212");
+    groundGrad.addColorStop(0.75, "#92400e");
+    groundGrad.addColorStop(1, "#a16207");
+  } else {
+    groundGrad.addColorStop(0, "#22c55e");
+    groundGrad.addColorStop(0.45, "#4d7c0f");
+    groundGrad.addColorStop(0.75, "#a16207");
+    groundGrad.addColorStop(1, "#b45309");
+  }
 
   ctx.fillStyle = groundGrad;
   ctx.fillRect(0, 250, GAME_WIDTH, GAME_HEIGHT - 250);
@@ -1317,6 +1576,18 @@ function drawForestAndRocks() {
   drawFlowerCluster(495, 585, "#fb7185");
   drawFlowerCluster(530, 350, "#facc15");
   drawFlowerCluster(735, 485, "#f472b6");
+
+  // Level 2 extra mossy bend details (separate from gameplay obstacles)
+  if (getCurrentLevel().theme === "mossy") {
+    drawPineTree(940, 225, 0.78, "#3f6212");
+    drawBush(290, 560, 1.0, "#15803d");
+    drawBush(740, 240, 0.9, "#4d7c0f");
+    drawDecorativeLog(500, 610, 0.08);
+    drawRock(735, 585, 32, 18, "#475569");
+    drawRock(330, 260, 24, 15, "#64748b");
+    drawFlowerCluster(310, 580, "#38bdf8");
+    drawFlowerCluster(665, 295, "#fde047");
+  }
 }
 
 function drawRiverPath(level) {
@@ -1956,6 +2227,116 @@ function drawConnectedRiverSections() {
     ctx.roundRect(-14, -10 - gateSlide, 28, 20, 4);
     ctx.fill();
 
+    ctx.restore();
+  }
+
+  // -------------------------------------------------------
+  // Level 2 Connected River Sections ("Mossy Bend")
+  // -------------------------------------------------------
+  const mossySwitch = getSwitchBySection("mossy_channel");
+  const canyonSwitch = getSwitchBySection("canyon_bypass");
+  const bendGateSwitch = getSwitchBySection("bend_gate");
+
+  if (mossySwitch) {
+    const p = mossySwitch.animProgress;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#78350f";
+    ctx.lineWidth = 26;
+    ctx.beginPath();
+    ctx.moveTo(350, 365);
+    ctx.quadraticCurveTo(420, 275, 535, 295);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#d97706";
+    ctx.lineWidth = 16;
+    ctx.stroke();
+
+    if (p > 0.02) {
+      ctx.globalAlpha = p;
+      ctx.strokeStyle = "#0ea5e9";
+      ctx.lineWidth = 15;
+      ctx.stroke();
+      ctx.setLineDash([10, 14]);
+      ctx.lineDashOffset = -gameState.waterOffset * 0.65;
+      ctx.strokeStyle = "#e0f2fe";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  if (canyonSwitch) {
+    const p = canyonSwitch.animProgress;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#57534e";
+    ctx.lineWidth = 28;
+    ctx.beginPath();
+    ctx.moveTo(470, 420);
+    ctx.quadraticCurveTo(590, 520, 725, 455);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#a8a29e";
+    ctx.lineWidth = 18;
+    ctx.stroke();
+
+    if (p > 0.02) {
+      ctx.globalAlpha = p;
+      ctx.strokeStyle = "#0284c7";
+      ctx.lineWidth = 16;
+      ctx.stroke();
+      ctx.setLineDash([12, 16]);
+      ctx.lineDashOffset = -gameState.waterOffset * 0.7;
+      ctx.strokeStyle = "#bae6fd";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  if (bendGateSwitch) {
+    const p = bendGateSwitch.animProgress;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#78350f";
+    ctx.lineWidth = 28;
+    ctx.beginPath();
+    ctx.moveTo(815, 385);
+    ctx.quadraticCurveTo(915, 325, 995, 385);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#b45309";
+    ctx.lineWidth = 18;
+    ctx.stroke();
+
+    if (p > 0.02) {
+      ctx.globalAlpha = p;
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 16;
+      ctx.stroke();
+      ctx.setLineDash([10, 14]);
+      ctx.lineDashOffset = -gameState.waterOffset * 0.75;
+      ctx.strokeStyle = "#f0f9ff";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Physical sliding gate at (895, 355)
+    ctx.globalAlpha = 1;
+    ctx.translate(895, 355);
+    ctx.rotate(-0.2);
+    const gateSlide = p * 22;
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(-18, -16, 6, 32);
+    ctx.fillRect(12, -16, 6, 32);
+    ctx.fillStyle = p > 0.5 ? "#22c55e" : "#dc2626";
+    ctx.beginPath();
+    ctx.roundRect(-14, -10 - gateSlide, 28, 20, 4);
+    ctx.fill();
     ctx.restore();
   }
 }

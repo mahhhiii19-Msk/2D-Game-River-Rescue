@@ -364,6 +364,119 @@ body {
   font-size: 1rem;
 }
 
+/* =========================================================
+   Level Select, Intro & Victory Summary (Phase 8)
+   ========================================================= */
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.welcome-actions .btn-play {
+  margin-top: 0;
+}
+
+.btn-secondary {
+  padding: 12px 24px;
+  font-size: 1rem;
+  color: #ecfdf5;
+  background: rgba(30, 64, 45, 0.9);
+  border: 1.5px solid rgba(134, 239, 172, 0.45);
+  box-shadow: 0 4px 0 #14532d, 0 8px 18px rgba(0, 0, 0, 0.25);
+}
+
+.level-select-card {
+  max-width: 620px;
+}
+
+.level-select-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.level-tile {
+  padding: 12px 10px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(134, 239, 172, 0.35);
+  background: rgba(15, 38, 24, 0.85);
+  color: var(--text-light);
+  text-align: center;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.level-tile:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #fde047;
+}
+
+.level-tile:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.level-tile-num {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #86efac;
+  margin-bottom: 4px;
+}
+
+.level-tile-name {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.level-tile-status {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.intro-resources {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.intro-res-chip {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  background: rgba(15, 38, 24, 0.82);
+  border: 1px solid rgba(134, 239, 172, 0.35);
+  color: #f0fdf4;
+}
+
+.victory-summary {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(15, 38, 24, 0.75);
+  border: 1px solid rgba(134, 239, 172, 0.3);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.victory-summary.hidden,
+.btn.hidden {
+  display: none;
+}
+
 /* Compact HUD adjustments for smaller screens */
 @media (max-width: 700px) {
   .game-shell {

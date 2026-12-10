@@ -69,31 +69,67 @@
       <!-- Simple Welcome Screen Overlay -->
       <section id="welcome-screen" class="welcome-overlay" aria-label="Welcome Screen">
         <div class="welcome-card">
-          <div class="welcome-badge">Phase 7 • Nature Puzzle</div>
+          <div class="welcome-badge">Phase 8 • Nature Puzzle</div>
           <h1 class="welcome-title">RIVER RESCUE</h1>
           <p class="welcome-subtitle">
             Clear the obstacles and guide the flowing river back to the dry ecosystem.
           </p>
-          <button id="play-btn" class="btn btn-play" type="button">
-            ▶ Play
+          <div class="welcome-actions">
+            <button id="play-btn" class="btn btn-play" type="button">
+              ▶ Play
+            </button>
+            <button id="open-levels-btn" class="btn btn-secondary" type="button">
+              ☰ Levels
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Phase 8: Level Selection Screen -->
+      <section id="level-select-screen" class="welcome-overlay hidden" aria-label="Level Selection">
+        <div class="welcome-card level-select-card">
+          <div class="welcome-badge">Select a Valley</div>
+          <h2 class="completion-title">LEVEL SELECT</h2>
+          <p class="completion-subtitle">
+            Complete each level to unlock the next river-rescue challenge.
+          </p>
+          <div id="level-select-grid" class="level-select-grid"></div>
+          <button id="close-levels-btn" class="btn btn-secondary" type="button">
+            ← Back
           </button>
         </div>
       </section>
 
-      <!-- Level Completion Overlay -->
+      <!-- Phase 8: Level Introduction Screen -->
+      <section id="level-intro-screen" class="welcome-overlay hidden" aria-label="Level Introduction">
+        <div class="welcome-card">
+          <div id="intro-badge" class="welcome-badge">Level 2 Unlocked!</div>
+          <h2 id="intro-title" class="completion-title">LEVEL 2: MOSSY BEND</h2>
+          <p id="intro-subtitle" class="completion-subtitle">
+            Coordinate obstacles, switches, and limited Energy carefully to restore the Mossy Bend ecosystem.
+          </p>
+          <div id="intro-resources" class="intro-resources"></div>
+          <button id="start-level-btn" class="btn btn-play" type="button">
+            ▶ Start Level 2
+          </button>
+        </div>
+      </section>
+
+      <!-- Level Completion / Victory Overlay -->
       <section id="completion-screen" class="welcome-overlay hidden" aria-label="Level Completed">
         <div class="welcome-card completion-card">
-          <div class="welcome-badge">Ecosystem Restored!</div>
+          <div id="completion-badge" class="welcome-badge">Ecosystem Restored!</div>
           <h2 id="completion-title" class="completion-title">LEVEL 1 COMPLETED</h2>
-          <p class="completion-subtitle">
+          <p id="completion-subtitle" class="completion-subtitle">
             The river reached the valley and brought life back to the ecosystem!
           </p>
           <div class="completion-score-box">
             <span class="completion-score-label">Final Score</span>
             <span id="completion-score" class="completion-score-value">0</span>
           </div>
+          <div id="victory-summary" class="victory-summary hidden"></div>
           <p id="continue-note" class="continue-note hidden">
-            Level 2 will be unlocked in Phase 5!
+            Level 3 will be unlocked in Phase 9!
           </p>
           <div class="completion-actions">
             <button id="continue-btn" class="btn btn-play" type="button">
@@ -101,6 +137,9 @@
             </button>
             <button id="completion-restart-btn" class="btn btn-restart" type="button">
               ↻ Restart Level
+            </button>
+            <button id="victory-levels-btn" class="btn btn-secondary hidden" type="button">
+              ☰ Level Select
             </button>
           </div>
         </div>
