@@ -16,13 +16,43 @@ const LEVELS = [
     name: "Whispering Spring",
     source: { x: 150, y: 390, radius: 58 },
     destination: { x: 1120, y: 455, radius: 74 },
-    // Phase 4: Gameplay obstacles placed along the river path (t = 0..1)
+    // Phase 4 & 7: Gameplay obstacles placed along the river path (t = 0..1)
     obstacles: [
-      { id: "obs-rock-1", type: "rock", t: 0.27, radius: 34, points: 100, toolCost: 1 },
-      { id: "obs-log-1", type: "log", t: 0.54, radius: 36, points: 150, toolCost: 1 },
-      { id: "obs-mud-1", type: "mud", t: 0.80, radius: 34, points: 120, toolCost: 1 },
+      {
+        id: "obs-rock-1",
+        type: "rock",
+        label: "River Rock",
+        t: 0.27,
+        radius: 34,
+        points: 100,
+        toolCost: 1,
+        requiresSwitchActive: null,
+        unlocksHint: "Stone Pressure Switch unlocked!",
+      },
+      {
+        id: "obs-log-1",
+        type: "log",
+        label: "Fallen Log",
+        t: 0.54,
+        radius: 36,
+        points: 150,
+        toolCost: 1,
+        requiresSwitchActive: null,
+        unlocksHint: "Water Gate Switch unlocked!",
+      },
+      {
+        id: "obs-mud-1",
+        type: "mud",
+        label: "Mud Block",
+        t: 0.80,
+        radius: 34,
+        points: 120,
+        toolCost: 1,
+        requiresSwitchActive: "sw-gate-1",
+        unlockMessage: "Locked! Activate the Water Gate Switch first.",
+      },
     ],
-    // Phase 5: Environmental switches (reusable across levels; optional in Level 1)
+    // Phase 5 & 7: Environmental switches (reusable across levels)
     switches: [
       {
         id: "sw-lever-1",
@@ -33,6 +63,7 @@ const LEVELS = [
         radius: 28,
         energyCost: 15,
         connectedSection: "channel",
+        requiresObstacleCleared: null,
         activeMessage: "Wooden Lever Activated: Small Water Channel Opened!",
         inactiveMessage: "Wooden Lever Deactivated: Small Water Channel Closed.",
       },
@@ -45,6 +76,8 @@ const LEVELS = [
         radius: 28,
         energyCost: 20,
         connectedSection: "secondary_route",
+        requiresObstacleCleared: "obs-rock-1",
+        lockMessage: "Locked! Clear the River Rock first.",
         activeMessage: "Stone Switch Activated: Secondary Water Route Flowing!",
         inactiveMessage: "Stone Switch Deactivated: Secondary Water Route Paused.",
       },
@@ -57,8 +90,10 @@ const LEVELS = [
         radius: 28,
         energyCost: 25,
         connectedSection: "river_gate",
-        activeMessage: "Water Gate Switch Activated: River Gate Opened!",
-        inactiveMessage: "Water Gate Switch Deactivated: River Gate Closed.",
+        requiresObstacleCleared: "obs-log-1",
+        lockMessage: "Locked! Clear the Fallen Log first.",
+        activeMessage: "Water Gate Opened! Mud Block is now accessible!",
+        inactiveMessage: "Water Gate Closed.",
       },
     ],
     // Phase 6: Configurable starting resources
@@ -386,8 +421,46 @@ function updateResourceHUD() {
   hudWaterPill.classList.toggle("low-warning", waterPct <= 25);
 }
 
+// ---------------------------------------------------------
+// 4C. PUZZLE DEPENDENCY HELPERS (PHASE 7)
+// ---------------------------------------------------------
+function isObstacleLocked(obstacle) {
+  if (!obstacle || !obstacle.requiresSwitchActive) return false;
+  const requiredSwitch = gameState.switches.find(
+    (sw) => sw.id === obstacle.requiresSwitchActive
+  );
+  return !requiredSwitch || !requiredSwitch.isActive;
+}
+
+function isSwitchLocked(switchObj) {
+  if (!switchObj || !switchObj.requiresObstacleCleared) return false;
+  const requiredObs = gameState.obstacles.find(
+    (obs) => obs.id === switchObj.requiresObstacleCleared
+  );
+  return !requiredObs || !requiredObs.removed;
+}
+
+function getBlockingObstacle() {
+  let earliest = null;
+  for (const obs of gameState.obstacles) {
+    if (!obs.removed && (!earliest || obs.t < earliest.t)) {
+      earliest = obs;
+    }
+  }
+  return earliest;
+}
+
 function activateSwitch(switchObj) {
   if (!switchObj || switchObj.isAnimating || switchObj.isActive) return false;
+
+  // Phase 7: Check obstacle dependency before allowing switch activation
+  if (isSwitchLocked(switchObj)) {
+    showSwitchMessage(
+      switchObj.lockMessage || "This switch is locked! Clear the required obstacle first.",
+      false
+    );
+    return false;
+  }
 
   const energyCost = switchObj.energyCost || 0;
   if (!canUseEnergy(energyCost)) {
@@ -555,6 +628,15 @@ function updateMouseHover() {
 function removeObstacle(obstacle) {
   if (obstacle.removed || obstacle.removing || gameState.levelCompleted) return;
 
+  // Phase 7: Check switch dependency before allowing obstacle removal
+  if (isObstacleLocked(obstacle)) {
+    showSwitchMessage(
+      obstacle.unlockMessage || "This obstacle is locked! Activate the required switch first.",
+      false
+    );
+    return;
+  }
+
   // Phase 6: Check & consume required tool before removing obstacle
   const toolCost = obstacle.toolCost || 0;
   if (toolCost > 0 && !canUseTool(toolCost)) {
@@ -570,6 +652,10 @@ function removeObstacle(obstacle) {
   obstacle.removed = true;
   obstacle.removing = true;
   obstacle.removeProgress = 0;
+
+  if (obstacle.unlocksHint) {
+    showSwitchMessage(`${obstacle.label} cleared! ${obstacle.unlocksHint}`, true);
+  }
 
   // Award points once (prevent duplicate points)
   if (!obstacle.scored) {
@@ -1448,23 +1534,31 @@ function drawRiverSource(level) {
 function drawObstacles() {
   if (gameState.screen !== "playing") return;
 
+  const blockingObs = getBlockingObstacle();
+
   for (const obs of gameState.obstacles) {
     if (obs.removed && !obs.removing) continue;
 
+    const locked = !obs.removed && isObstacleLocked(obs);
+    const isBlocking = !obs.removed && blockingObs && blockingObs.id === obs.id;
     const isHovered = !obs.removed && gameState.hoveredObstacleId === obs.id;
-    const scale = obs.removing ? Math.max(0.05, 1 - obs.removeProgress) : isHovered ? 1.08 : 1;
-    const alpha = obs.removing ? Math.max(0, 1 - obs.removeProgress) : 1;
+    const scale = obs.removing ? Math.max(0.05, 1 - obs.removeProgress) : isHovered && !locked ? 1.08 : 1;
+    const alpha = obs.removing ? Math.max(0, 1 - obs.removeProgress) : locked ? 0.78 : 1;
 
     ctx.save();
     ctx.translate(obs.x, obs.y);
     ctx.scale(scale, scale);
     ctx.globalAlpha = alpha;
 
-    // Interactive target ring so gameplay obstacles look clearly clickable
+    // Interactive target ring: gray if locked, red/amber if actively blocking, gold if clearable
     const pulse = 0.5 + 0.5 * Math.sin(gameState.ambientTime * 4);
-    ctx.strokeStyle = isHovered
-      ? "#fde047"
-      : `rgba(254, 240, 138, ${0.4 + pulse * 0.35})`;
+    ctx.strokeStyle = locked
+      ? "rgba(148, 163, 184, 0.85)"
+      : isHovered
+        ? "#fde047"
+        : isBlocking
+          ? `rgba(248, 113, 113, ${0.55 + pulse * 0.4})`
+          : `rgba(254, 240, 138, ${0.4 + pulse * 0.35})`;
     ctx.lineWidth = isHovered ? 4 : 2.5;
     ctx.setLineDash([6, 5]);
     ctx.beginPath();
@@ -1525,18 +1619,47 @@ function drawObstacles() {
       ctx.fill();
     }
 
+    // Lock badge or Blocking tag
+    if (locked && !obs.removing) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "rgba(30, 41, 59, 0.9)";
+      ctx.beginPath();
+      ctx.arc(obs.radius - 4, -obs.radius + 4, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = "12px 'Segoe UI Emoji', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("🔒", obs.radius - 4, -obs.radius + 5);
+    } else if (isBlocking && !obs.removing) {
+      ctx.fillStyle = "rgba(153, 27, 27, 0.88)";
+      ctx.beginPath();
+      ctx.roundRect(-36, obs.radius + 10, 72, 18, 9);
+      ctx.fill();
+      ctx.fillStyle = "#fecaca";
+      ctx.font = "bold 10px 'Trebuchet MS', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("BLOCKING", 0, obs.radius + 19);
+    }
+
     // Hover label
     if (isHovered && !obs.removing) {
-      ctx.fillStyle = "rgba(15, 38, 24, 0.85)";
+      ctx.globalAlpha = 1;
+      const labelText = locked
+        ? "🔒 Locked (Need Switch)"
+        : `Clear +${obs.points} (-${obs.toolCost || 1} 🔧)`;
+      const boxW = locked ? 156 : 132;
+
+      ctx.fillStyle = "rgba(15, 38, 24, 0.9)";
       ctx.beginPath();
-      ctx.roundRect(-44, -obs.radius - 32, 88, 22, 11);
+      ctx.roundRect(-boxW / 2, -obs.radius - 34, boxW, 22, 11);
       ctx.fill();
 
-      ctx.fillStyle = "#fde047";
+      ctx.fillStyle = locked ? "#fca5a5" : "#fde047";
       ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(`Clear +${obs.points}`, 0, -obs.radius - 21);
+      ctx.fillText(labelText, 0, -obs.radius - 23);
     }
 
     ctx.restore();
@@ -1841,14 +1964,18 @@ function drawSwitches() {
   if (gameState.screen !== "playing") return;
 
   for (const sw of gameState.switches) {
+    const locked = isSwitchLocked(sw);
     const isHovered = gameState.hoveredSwitchId === sw.id;
     const p = sw.animProgress;
 
     ctx.save();
     ctx.translate(sw.x, sw.y);
+    if (locked) {
+      ctx.globalAlpha = 0.68;
+    }
 
     // Glow / highlight effect when activated or hovered
-    if (sw.isActive || isHovered) {
+    if (!locked && (sw.isActive || isHovered)) {
       ctx.fillStyle = sw.isActive
         ? "rgba(74, 222, 128, 0.35)"
         : "rgba(253, 224, 71, 0.3)";
@@ -1857,12 +1984,20 @@ function drawSwitches() {
       ctx.fill();
     }
 
-    // Interactive ring
-    ctx.strokeStyle = sw.isActive ? "#4ade80" : isHovered ? "#fde047" : "#e2e8f0";
+    // Interactive ring: gray dashed if locked, green if active, gold if hovered/available
+    ctx.strokeStyle = locked
+      ? "#94a3b8"
+      : sw.isActive
+        ? "#4ade80"
+        : isHovered
+          ? "#fde047"
+          : "#e2e8f0";
     ctx.lineWidth = isHovered ? 3.5 : 2;
+    if (locked) ctx.setLineDash([5, 4]);
     ctx.beginPath();
     ctx.arc(0, 0, sw.radius + 3, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
 
     if (sw.type === "wooden_lever") {
       // Wooden base platform
@@ -1937,22 +2072,39 @@ function drawSwitches() {
       ctx.fill();
     }
 
+    // Lock icon badge when switch is locked
+    if (locked) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "rgba(30, 41, 59, 0.92)";
+      ctx.beginPath();
+      ctx.arc(sw.radius - 2, -sw.radius + 2, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = "11px 'Segoe UI Emoji', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("🔒", sw.radius - 2, -sw.radius + 3);
+    }
+
     // Small status / hover label
     if (isHovered) {
-      ctx.fillStyle = "rgba(15, 38, 24, 0.88)";
+      ctx.globalAlpha = 1;
+      const hoverLabel = locked
+        ? `🔒 ${sw.label} (Locked)`
+        : sw.isActive
+          ? `${sw.label} (ON)`
+          : `${sw.label} (-${sw.energyCost || 0} ⚡)`;
+      const boxW = Math.max(156, hoverLabel.length * 7.5 + 16);
+
+      ctx.fillStyle = "rgba(15, 38, 24, 0.9)";
       ctx.beginPath();
-      ctx.roundRect(-72, -sw.radius - 32, 144, 22, 11);
+      ctx.roundRect(-boxW / 2, -sw.radius - 34, boxW, 22, 11);
       ctx.fill();
 
-      ctx.fillStyle = sw.isActive ? "#86efac" : "#fde047";
+      ctx.fillStyle = locked ? "#fca5a5" : sw.isActive ? "#86efac" : "#fde047";
       ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(
-        `${sw.label} (${sw.isActive ? "ON" : "OFF"})`,
-        0,
-        -sw.radius - 21
-      );
+      ctx.fillText(hoverLabel, 0, -sw.radius - 23);
     }
 
     ctx.restore();
