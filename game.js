@@ -452,11 +452,173 @@ const LEVELS = [
   {
     id: 4,
     name: "Fallen Timber",
-    source: { x: 145, y: 350, radius: 58 },
-    destination: { x: 1120, y: 430, radius: 74 },
-    obstacles: [],
-    switches: [],
-    resources: { energy: 40, tools: 3, waterReserve: 85 },
+    theme: "mossy",
+    hasBranches: true,
+    requireAllTargets: true,
+    source: { x: 145, y: 365, radius: 58 },
+    fork: { x: 430, y: 390 },
+    destination: { x: 1120, y: 425, radius: 74 },
+    branches: [
+      {
+        id: "north",
+        name: "North Timber Run",
+        labelPos: { x: 705, y: 205 },
+        curve: {
+          p0: { x: 430, y: 390 },
+          p1: { x: 565, y: 200 },
+          p2: { x: 865, y: 215 },
+          p3: { x: 1070, y: 425 },
+        },
+      },
+      {
+        id: "south",
+        name: "South Valley Run",
+        labelPos: { x: 705, y: 585 },
+        curve: {
+          p0: { x: 430, y: 390 },
+          p1: { x: 565, y: 575 },
+          p2: { x: 870, y: 565 },
+          p3: { x: 1070, y: 425 },
+        },
+      },
+    ],
+    obstacles: [
+      // Trunk obstacle blocking BOTH downstream branches
+      {
+        id: "obs-4-trunk",
+        type: "boulder_cluster",
+        label: "Twin Boulders",
+        isTrunk: true,
+        t: 0.56,
+        radius: 36,
+        points: 150,
+        toolCost: 1,
+        requiresSwitchActive: null,
+        unlocksHint: "Both downstream branches are now reachable!",
+      },
+      // North branch: 2 obstacles (second requires switch)
+      {
+        id: "obs-4-n1",
+        type: "log",
+        label: "Fallen Pine",
+        branchId: "north",
+        t: 0.28,
+        radius: 35,
+        points: 140,
+        toolCost: 1,
+        requiresSwitchActive: null,
+        unlocksHint: "Timber Sluice Switch unlocked!",
+      },
+      {
+        id: "obs-4-n2",
+        type: "beaver_dam",
+        label: "Beaver Dam",
+        branchId: "north",
+        t: 0.70,
+        radius: 37,
+        points: 200,
+        toolCost: 1,
+        requiresSwitchActive: "sw-4-north",
+        unlockMessage: "Locked! Activate Timber Sluice Switch first.",
+      },
+      // South branch: 2 obstacles (second requires switch)
+      {
+        id: "obs-4-s1",
+        type: "rock",
+        label: "Gorge Rock",
+        branchId: "south",
+        t: 0.30,
+        radius: 33,
+        points: 140,
+        toolCost: 1,
+        requiresSwitchActive: null,
+        unlocksHint: "Valley Valve Switch unlocked!",
+      },
+      {
+        id: "obs-4-s2",
+        type: "mud",
+        label: "Silt Barrier",
+        branchId: "south",
+        t: 0.72,
+        radius: 34,
+        points: 180,
+        toolCost: 1,
+        requiresSwitchActive: "sw-4-south",
+        unlockMessage: "Locked! Activate Valley Valve Switch first.",
+      },
+    ],
+    switches: [
+      {
+        id: "sw-4-north",
+        type: "wooden_lever",
+        label: "Timber Sluice",
+        x: 735,
+        y: 285,
+        radius: 27,
+        energyCost: 20,
+        connectedSection: "north_sluice",
+        requiresObstacleCleared: "obs-4-n1",
+        lockMessage: "Locked! Clear the Fallen Pine first.",
+        activeMessage: "Timber Sluice Opened! Beaver Dam can now be cleared!",
+        inactiveMessage: "Timber Sluice Closed.",
+      },
+      {
+        id: "sw-4-south",
+        type: "water_gate",
+        label: "Valley Valve",
+        x: 735,
+        y: 495,
+        radius: 27,
+        energyCost: 15,
+        connectedSection: "south_gate",
+        requiresObstacleCleared: "obs-4-s1",
+        lockMessage: "Locked! Clear the Gorge Rock first.",
+        activeMessage: "Valley Valve Opened! Silt Barrier is now accessible!",
+        inactiveMessage: "Valley Valve Closed.",
+      },
+    ],
+    resources: { energy: 45, tools: 5, waterReserve: 100 },
+    terrainZones: [
+      { type: "slope", branchId: "north", startT: 0.15, endT: 0.60 },
+      { type: "flat", branchId: "north", startT: 0.60, endT: 1.0 },
+      { type: "elevated", branchId: "south", startT: 0.15, endT: 0.55 },
+      { type: "low", branchId: "south", startT: 0.55, endT: 1.0 },
+    ],
+    ecosystemTargets: [
+      {
+        id: "eco-4-forest",
+        name: "Timberland Forest",
+        type: "forest_patch",
+        x: 745,
+        y: 200,
+        radius: 31,
+        points: 150,
+        triggerBranch: "north",
+        triggerT: 0.50,
+      },
+      {
+        id: "eco-4-agri",
+        name: "Valley Farmland",
+        type: "agriculture",
+        x: 935,
+        y: 265,
+        radius: 31,
+        points: 150,
+        triggerBranch: "north",
+        triggerT: 0.86,
+      },
+      {
+        id: "eco-4-wetland",
+        name: "Beaver Wetland",
+        type: "wetland",
+        x: 935,
+        y: 525,
+        radius: 31,
+        points: 150,
+        triggerBranch: "south",
+        triggerT: 0.86,
+      },
+    ],
   },
   {
     id: 5,
@@ -616,10 +778,22 @@ function getCurrentLevel() {
   return LEVELS[gameState.currentLevelIndex];
 }
 
+function getTrunkCurvePoints(level) {
+  const { source, fork } = level;
+  return {
+    p0: { x: source.x + 25, y: source.y },
+    p1: { x: source.x + 110, y: source.y - 10 },
+    p2: { x: fork.x - 90, y: fork.y + 10 },
+    p3: { x: fork.x, y: fork.y },
+  };
+}
+
 function buildLevelObstacles(level) {
   return level.obstacles.map((obs) => {
     let curve;
-    if (level.hasBranches && obs.branchId) {
+    if (level.hasBranches && obs.isTrunk) {
+      curve = getTrunkCurvePoints(level);
+    } else if (level.hasBranches && obs.branchId) {
       const branch = level.branches.find((b) => b.id === obs.branchId);
       curve = branch.curve;
     } else {
@@ -978,7 +1152,9 @@ function openLevelIntro(levelIndex) {
       ? "Clear the Mossy Bend obstacles and activate the right switches without wasting Energy!"
       : level.id === 3
         ? "Use both North Ridge and South Canyon branches to restore all 4 ecosystem targets: Forest, Farmland, Fish Habitat, and Wetland!"
-        : "Clear the obstacles and guide the flowing river back to the dry ecosystem.";
+        : level.id === 4
+          ? "Clear the Twin Boulders blocking both branches, then navigate multi-obstacle timber & beaver dam challenges!"
+          : "Clear the obstacles and guide the flowing river back to the dry ecosystem.";
 
   introResources.innerHTML = `
     <span class="intro-res-chip">⚡ ${res.energy} Energy</span>
@@ -999,7 +1175,7 @@ function renderLevelSelectGrid() {
   levelSelectGrid.innerHTML = "";
 
   LEVELS.forEach((lvl, idx) => {
-    const isImplemented = lvl.id <= 3;
+    const isImplemented = lvl.id <= 4;
     const isUnlocked = isImplemented && lvl.id <= gameState.unlockedLevel;
     const isCompleted = Boolean(gameState.completedLevels[lvl.id]);
 
@@ -1092,6 +1268,7 @@ function completeLevel() {
     completionRestartBtn.textContent = "↻ Replay Level 2";
     victoryLevelsBtn.classList.remove("hidden");
   } else if (level.id === 3) {
+    gameState.unlockedLevel = Math.max(gameState.unlockedLevel, 4);
     const clearedCount = gameState.obstacles.filter((o) => o.removed).length;
     const restoredNames = gameState.ecosystemTargets
       .filter((t) => t.isRestored)
@@ -1112,6 +1289,28 @@ function completeLevel() {
     continueNote.classList.add("hidden");
     continueBtn.classList.remove("hidden");
     completionRestartBtn.textContent = "↻ Replay Level 3";
+    victoryLevelsBtn.classList.remove("hidden");
+  } else if (level.id === 4) {
+    const clearedCount = gameState.obstacles.filter((o) => o.removed).length;
+    const restoredNames = gameState.ecosystemTargets
+      .filter((t) => t.isRestored)
+      .map((t) => `✓ ${t.name}`)
+      .join(" • ");
+    const r = gameState.resources;
+    const waterPct = r.maxWaterReserve > 0 ? Math.ceil((r.waterReserve / r.maxWaterReserve) * 100) : 0;
+
+    completionBadge.textContent = "Fallen Timber Restored!";
+    completionTitle.textContent = "LEVEL 4 COMPLETED";
+    completionSubtitle.textContent =
+      "You conquered all advanced obstacle patterns and restored Fallen Timber!";
+    victorySummary.innerHTML = `
+      <div><strong>Restored Targets:</strong> ${restoredNames}</div>
+      <div><strong>Progress:</strong> ${clearedCount}/${gameState.obstacles.length} Obstacles Cleared • ⚡ ${Math.ceil(r.energy)}/${r.maxEnergy} Energy • 🔧 ${r.tools}/${r.maxTools} Tools • 💧 ${waterPct}% Water</div>
+    `;
+    victorySummary.classList.remove("hidden");
+    continueNote.classList.add("hidden");
+    continueBtn.classList.remove("hidden");
+    completionRestartBtn.textContent = "↻ Replay Level 4";
     victoryLevelsBtn.classList.remove("hidden");
   }
 
@@ -1289,6 +1488,8 @@ function setupInputListeners() {
       openLevelIntro(1);
     } else if (current.id === 2 && gameState.unlockedLevel >= 3) {
       openLevelIntro(2);
+    } else if (current.id === 3 && gameState.unlockedLevel >= 4) {
+      openLevelIntro(3);
     } else {
       continueNote.classList.remove("hidden");
     }
@@ -1491,17 +1692,31 @@ function getTerrainFlowMultiplier(level, progress, branchId = null) {
   return terrain.speedMultiplier;
 }
 
+function getMaxAllowedTrunkProgress() {
+  let minBlockedT = 1.0;
+  for (const obs of gameState.obstacles) {
+    if (obs.isTrunk && !obs.removed && obs.t < minBlockedT) {
+      minBlockedT = obs.t;
+    }
+  }
+  return minBlockedT < 1.0 ? Math.max(0.08, minBlockedT - 0.08) : 1.0;
+}
+
 function updateBranchingWater(dt) {
   const level = getCurrentLevel();
   const b = gameState.branching;
 
-  // 1. Flow from River Source to River Fork (elevated -> slope)
-  if (b.trunkProgress < 1) {
-    b.trunkProgress = Math.min(1, b.trunkProgress + dt * 0.28);
+  // 1. Flow from River Source to River Fork (blocked if a trunk obstacle exists)
+  const maxTrunk = getMaxAllowedTrunkProgress();
+  if (b.trunkProgress < maxTrunk) {
+    b.trunkProgress = Math.min(maxTrunk, b.trunkProgress + dt * 0.28);
     if (b.trunkProgress >= 1 && !b.forkReachedNotified) {
       b.forkReachedNotified = true;
       showSwitchMessage("Water reached the River Fork! Select a branch path.", true);
     }
+    return;
+  }
+  if (b.trunkProgress < 1) {
     return;
   }
 
@@ -2575,6 +2790,48 @@ function drawObstacles() {
       ctx.fillStyle = "#b45309";
       ctx.beginPath();
       ctx.ellipse(-10, -8, 10, 6, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === "boulder_cluster") {
+      // Phase 13: Twin Boulder Cluster blocking shared river trunk
+      ctx.fillStyle = "#334155";
+      ctx.beginPath();
+      ctx.arc(-13, 4, 21, 0, Math.PI * 2);
+      ctx.arc(14, -2, 19, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#64748b";
+      ctx.beginPath();
+      ctx.arc(-15, 0, 14, 0, Math.PI * 2);
+      ctx.arc(12, -5, 13, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+      ctx.beginPath();
+      ctx.ellipse(-19, -7, 7, 4, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(8, -11, 6, 3.5, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === "beaver_dam") {
+      // Phase 13: Interwoven Beaver Dam (timber + mud)
+      ctx.fillStyle = "#78350f";
+      ctx.beginPath();
+      ctx.ellipse(0, 4, obs.radius, obs.radius * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#d97706";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-26, -10);
+      ctx.lineTo(24, 12);
+      ctx.moveTo(-24, 12);
+      ctx.lineTo(26, -8);
+      ctx.moveTo(-14, -18);
+      ctx.lineTo(14, 16);
+      ctx.stroke();
+
+      ctx.fillStyle = "#92400e";
+      ctx.beginPath();
+      ctx.ellipse(0, -2, 16, 10, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
