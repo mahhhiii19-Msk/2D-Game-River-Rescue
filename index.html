@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>River Rescue</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Main responsive wrapper that centers and scales the 16:9 game stage -->
+  <main class="game-shell">
+    <div id="game-container" class="game-container">
+      <!-- Top HUD bar: Score, Level, Timer, and Restart button -->
+      <header id="hud" class="hud hidden" aria-label="Game Heads-Up Display">
+        <div class="hud-stats">
+          <div class="hud-pill">
+            <span class="hud-label">Level</span>
+            <span id="hud-level" class="hud-value">1 / 5</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">Score</span>
+            <span id="hud-score" class="hud-value">0</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">Time</span>
+            <span id="hud-timer" class="hud-value">00:00</span>
+          </div>
+        </div>
+
+        <button id="restart-btn" class="btn btn-restart" type="button" title="Restart current level">
+          ↻ Restart
+        </button>
+      </header>
+
+      <!-- Logical 1280x720 HTML5 Canvas -->
+      <canvas id="game-canvas" width="1280" height="720">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+
+      <!-- Simple Welcome Screen Overlay -->
+      <section id="welcome-screen" class="welcome-overlay" aria-label="Welcome Screen">
+        <div class="welcome-card">
+          <div class="welcome-badge">Phase 1 • Nature Puzzle</div>
+          <h1 class="welcome-title">RIVER RESCUE</h1>
+          <p class="welcome-subtitle">
+            Clear the obstacles and guide the flowing river back to the dry ecosystem.
+          </p>
+          <button id="play-btn" class="btn btn-play" type="button">
+            ▶ Play
+          </button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>

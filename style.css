@@ -1,0 +1,261 @@
+/* =========================================================
+   RIVER RESCUE - Phase 1 Stylesheet
+   Responsive 16:9 container, readable HUD, and welcome UI
+   ========================================================= */
+
+:root {
+  --bg-deep: #152b1e;
+  --bg-canopy: #21442f;
+  --hud-bg: rgba(20, 42, 29, 0.82);
+  --hud-border: rgba(169, 227, 179, 0.35);
+  --text-light: #f4fbf5;
+  --text-muted: #cbe7d0;
+  --accent-water: #38bdf8;
+  --accent-leaf: #4ade80;
+  --accent-leaf-dark: #16a34a;
+  --accent-warm: #fbbf24;
+  --shadow-soft: 0 18px 45px rgba(0, 0, 0, 0.45);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: "Trebuchet MS", "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  background: radial-gradient(circle at top, var(--bg-canopy) 0%, var(--bg-deep) 75%);
+  color: var(--text-light);
+}
+
+/* Centers the 16:9 game stage inside any viewport size */
+.game-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+/* Responsive 16:9 container that preserves 1280x720 aspect ratio */
+.game-container {
+  position: relative;
+  width: min(100%, calc((100vh - 32px) * (16 / 9)));
+  max-width: 1280px;
+  aspect-ratio: 16 / 9;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: var(--shadow-soft);
+  border: 3px solid rgba(187, 247, 208, 0.25);
+  background-color: #87ceeb;
+}
+
+/* Canvas fills the responsive container while keeping 1280x720 logical pixels */
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+/* =========================================================
+   HUD (Score, Level, Timer, Restart)
+   ========================================================= */
+.hud {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  z-index: 10;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.hud.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.hud-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--hud-bg);
+  border: 1.5px solid var(--hud-border);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+.hud-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.hud-value {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text-light);
+  min-width: 28px;
+  text-align: right;
+}
+
+/* =========================================================
+   Buttons
+   ========================================================= */
+.btn {
+  border: none;
+  border-radius: 999px;
+  font-family: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+  pointer-events: auto;
+}
+
+.btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-restart {
+  padding: 9px 18px;
+  font-size: 0.92rem;
+  color: #1d2b1f;
+  background: linear-gradient(180deg, #fde68a 0%, var(--accent-warm) 100%);
+  box-shadow: 0 4px 0 #b45309, 0 8px 16px rgba(0, 0, 0, 0.25);
+}
+
+.btn-play {
+  margin-top: 10px;
+  padding: 14px 42px;
+  font-size: 1.25rem;
+  letter-spacing: 0.04em;
+  color: #082f17;
+  background: linear-gradient(180deg, #86efac 0%, var(--accent-leaf) 100%);
+  box-shadow: 0 5px 0 var(--accent-leaf-dark), 0 12px 24px rgba(0, 0, 0, 0.3);
+}
+
+/* =========================================================
+   Welcome Screen Overlay
+   ========================================================= */
+.welcome-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(13, 35, 22, 0.56);
+  backdrop-filter: blur(4px);
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.welcome-overlay.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.welcome-card {
+  max-width: 540px;
+  width: 100%;
+  text-align: center;
+  padding: 36px 32px;
+  border-radius: 24px;
+  background: linear-gradient(165deg, rgba(28, 63, 41, 0.95) 0%, rgba(18, 43, 28, 0.96) 100%);
+  border: 2px solid rgba(134, 239, 172, 0.4);
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45);
+}
+
+.welcome-badge {
+  display: inline-block;
+  margin-bottom: 12px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e0f2fe;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+}
+
+.welcome-title {
+  font-size: clamp(2.1rem, 4.5vw, 3.2rem);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #ecfdf5;
+  text-shadow: 0 4px 0 #14532d;
+  margin-bottom: 12px;
+}
+
+.welcome-subtitle {
+  font-size: 1.02rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+  margin-bottom: 22px;
+}
+
+/* Compact HUD adjustments for smaller screens */
+@media (max-width: 700px) {
+  .game-shell {
+    padding: 8px;
+  }
+
+  .hud {
+    top: 8px;
+    left: 10px;
+    right: 10px;
+  }
+
+  .hud-pill {
+    padding: 5px 10px;
+    gap: 5px;
+  }
+
+  .hud-label {
+    font-size: 0.65rem;
+  }
+
+  .hud-value {
+    font-size: 0.85rem;
+  }
+
+  .btn-restart {
+    padding: 6px 12px;
+    font-size: 0.78rem;
+  }
+
+  .welcome-card {
+    padding: 24px 20px;
+  }
+}
