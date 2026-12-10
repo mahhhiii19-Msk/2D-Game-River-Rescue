@@ -681,6 +681,7 @@ const LEVELS = [
     theme: "gorge",
     hasBranches: true,
     isFinalCircuit: true,
+    isMultiStage: true,
     requireAllTargets: true,
     source: { x: 145, y: 400, radius: 58 },
     fork: { x: 425, y: 400 },
@@ -720,6 +721,21 @@ const LEVELS = [
         },
       },
     ],
+    obstacles: [],
+    switches: [],
+    resources: { energy: 70, tools: 8, waterReserve: 100 },
+    terrainZones: [],
+    ecosystemTargets: [],
+  },
+];
+
+// Phase 18: 3-Stage Final Challenge definitions for Level 5 ("Heart of the Valley")
+const FINAL_STAGES = [
+  {
+    stageNumber: 1,
+    name: "Upper Headwaters",
+    objective: "Clear the Heavy Barrier and restore North Heartland's Forest & Farmland.",
+    weatherCycle: ["clear", "rainfall", "clear"],
     obstacles: [
       {
         id: "obs-5-trunk",
@@ -731,7 +747,7 @@ const LEVELS = [
         points: 200,
         toolCost: 2,
         requiresSwitchActive: null,
-        unlocksHint: "All 3 circuit branches unlocked! Plan Tools & Energy carefully.",
+        unlocksHint: "North Heartland is open!",
       },
       {
         id: "obs-5-n1",
@@ -743,7 +759,7 @@ const LEVELS = [
         points: 150,
         toolCost: 1,
         requiresSwitchActive: null,
-        unlocksHint: "Heart Sluice Switch unlocked!",
+        unlocksHint: "Heart Sluice unlocked!",
       },
       {
         id: "obs-5-n2",
@@ -755,8 +771,60 @@ const LEVELS = [
         points: 220,
         toolCost: 1,
         requiresSwitchActive: "sw-5-north",
-        unlockMessage: "Locked! Activate Heart Sluice Switch first.",
+        unlockMessage: "Locked! Activate Heart Sluice first.",
       },
+    ],
+    switches: [
+      {
+        id: "sw-5-north",
+        type: "water_gate",
+        label: "Heart Sluice",
+        x: 740,
+        y: 280,
+        radius: 27,
+        energyCost: 20,
+        connectedSection: "north_sluice",
+        requiresObstacleCleared: "obs-5-n1",
+        lockMessage: "Locked! Clear Ancient Timber first.",
+        activeMessage: "Heart Sluice Opened! Grand Beaver Dam is now accessible!",
+        inactiveMessage: "Heart Sluice Closed.",
+      },
+    ],
+    terrainZones: [
+      { type: "elevated", branchId: "north", startT: 0.15, endT: 0.55 },
+      { type: "slope", branchId: "north", startT: 0.55, endT: 1.0 },
+    ],
+    ecosystemTargets: [
+      {
+        id: "eco-5-forest",
+        name: "Heartland Forest",
+        type: "forest_patch",
+        x: 840,
+        y: 225,
+        radius: 30,
+        points: 160,
+        triggerBranch: "north",
+        triggerT: 0.52,
+      },
+      {
+        id: "eco-5-agri",
+        name: "Valley Farmland",
+        type: "agriculture",
+        x: 960,
+        y: 295,
+        radius: 30,
+        points: 160,
+        triggerBranch: "north",
+        triggerT: 0.86,
+      },
+    ],
+  },
+  {
+    stageNumber: 2,
+    name: "Mid-Valley Spillway",
+    objective: "Route water through Central Spillway & South Springway to restore Trout Habitat & Wetland.",
+    weatherCycle: ["dry_weather", "rainfall", "clear"],
+    obstacles: [
       {
         id: "obs-5-c1",
         type: "log",
@@ -784,20 +852,6 @@ const LEVELS = [
     ],
     switches: [
       {
-        id: "sw-5-north",
-        type: "water_gate",
-        label: "Heart Sluice",
-        x: 740,
-        y: 280,
-        radius: 27,
-        energyCost: 20,
-        connectedSection: "north_sluice",
-        requiresObstacleCleared: "obs-5-n1",
-        lockMessage: "Locked! Clear Ancient Timber first.",
-        activeMessage: "Heart Sluice Opened! Grand Beaver Dam is now accessible!",
-        inactiveMessage: "Heart Sluice Closed.",
-      },
-      {
         id: "sw-5-south",
         type: "stone_pressure",
         label: "Spring Refill Valve",
@@ -812,51 +866,13 @@ const LEVELS = [
         activeMessage: "Spring Valve Activated! +25% Water Reserve added!",
         inactiveMessage: "Spring Valve Closed.",
       },
-      {
-        id: "sw-5-decoy",
-        type: "wooden_lever",
-        label: "Side Channel Lever",
-        x: 335,
-        y: 280,
-        radius: 26,
-        energyCost: 25,
-        connectedSection: "channel",
-        requiresObstacleCleared: null,
-        activeMessage: "Side Channel Opened! (Careful with your Energy!)",
-        inactiveMessage: "Side Channel Closed.",
-      },
     ],
-    resources: { energy: 55, tools: 6, waterReserve: 95 },
     terrainZones: [
-      { type: "elevated", branchId: "north", startT: 0.15, endT: 0.55 },
-      { type: "slope", branchId: "north", startT: 0.55, endT: 1.0 },
       { type: "flat", branchId: "central", startT: 0.15, endT: 0.85 },
       { type: "slope", branchId: "south", startT: 0.10, endT: 0.60 },
       { type: "low", branchId: "south", startT: 0.60, endT: 1.0 },
     ],
     ecosystemTargets: [
-      {
-        id: "eco-5-forest",
-        name: "Heartland Forest",
-        type: "forest_patch",
-        x: 840,
-        y: 225,
-        radius: 30,
-        points: 160,
-        triggerBranch: "north",
-        triggerT: 0.52,
-      },
-      {
-        id: "eco-5-agri",
-        name: "Valley Farmland",
-        type: "agriculture",
-        x: 960,
-        y: 295,
-        radius: 30,
-        points: 160,
-        triggerBranch: "north",
-        triggerT: 0.86,
-      },
       {
         id: "eco-5-fish",
         name: "Trout Habitat",
@@ -876,6 +892,80 @@ const LEVELS = [
         y: 530,
         radius: 30,
         points: 160,
+        triggerBranch: "south",
+        triggerT: 0.84,
+      },
+    ],
+  },
+  {
+    stageNumber: 3,
+    name: "Grand Confluence",
+    objective: "Complete the final circuit across North & South branches to save the entire valley!",
+    weatherCycle: ["dry_weather", "high_water", "rainfall"],
+    obstacles: [
+      {
+        id: "obs-5-s3-n",
+        type: "beaver_dam",
+        label: "Final Timber Jam",
+        branchId: "north",
+        t: 0.62,
+        radius: 36,
+        points: 200,
+        toolCost: 1,
+        requiresSwitchActive: "sw-5-s3-gate",
+        unlockMessage: "Locked! Activate Confluence Gate first.",
+      },
+      {
+        id: "obs-5-s3-s",
+        type: "mud",
+        label: "Confluence Silt",
+        branchId: "south",
+        t: 0.55,
+        radius: 35,
+        points: 180,
+        toolCost: 1,
+        requiresSwitchActive: null,
+      },
+    ],
+    switches: [
+      {
+        id: "sw-5-s3-gate",
+        type: "water_gate",
+        label: "Confluence Gate",
+        x: 740,
+        y: 280,
+        radius: 27,
+        energyCost: 20,
+        connectedSection: "north_sluice",
+        requiresObstacleCleared: null,
+        activeMessage: "Confluence Gate Opened! Final Timber Jam is accessible!",
+        inactiveMessage: "Confluence Gate Closed.",
+      },
+    ],
+    terrainZones: [
+      { type: "slope", branchId: "north", startT: 0.2, endT: 0.85 },
+      { type: "low", branchId: "south", startT: 0.2, endT: 0.85 },
+    ],
+    ecosystemTargets: [
+      {
+        id: "eco-5-s3-agri",
+        name: "Valley Farmland",
+        type: "agriculture",
+        x: 960,
+        y: 295,
+        radius: 30,
+        points: 180,
+        triggerBranch: "north",
+        triggerT: 0.84,
+      },
+      {
+        id: "eco-5-s3-wetland",
+        name: "Heartland Wetland",
+        type: "wetland",
+        x: 935,
+        y: 530,
+        radius: 30,
+        points: 180,
         triggerBranch: "south",
         triggerT: 0.84,
       },
@@ -1028,6 +1118,14 @@ const gameState = {
     cycleTimer: 0,
     cycleDuration: 12, // seconds per weather phase
     cycleIndex: 0,
+  },
+
+  // Phase 18: Multi-stage Final Challenge state
+  finalChallenge: {
+    currentStageIndex: 0,
+    completedStages: {},
+    restoredTargetsTotal: 0,
+    stageStartResources: { energy: 70, tools: 8, waterReserve: 100 },
   },
 };
 
@@ -1364,9 +1462,32 @@ function toggleSwitch(switchObj) {
   return switchObj.isActive ? deactivateSwitch(switchObj) : activateSwitch(switchObj);
 }
 
-function loadLevel(levelIndex) {
+function applyFinalStageToLevel(level, stageIndex) {
+  const stage = FINAL_STAGES[stageIndex] || FINAL_STAGES[0];
+  level.obstacles = stage.obstacles;
+  level.switches = stage.switches;
+  level.terrainZones = stage.terrainZones;
+  level.ecosystemTargets = stage.ecosystemTargets;
+  level.currentStage = stage;
+}
+
+function loadLevel(levelIndex, preserveStage = false) {
   const safeIndex = Math.max(0, Math.min(levelIndex, LEVELS.length - 1));
   const level = LEVELS[safeIndex];
+
+  if (level.isMultiStage) {
+    if (!preserveStage) {
+      gameState.finalChallenge.currentStageIndex = 0;
+      gameState.finalChallenge.completedStages = {};
+      gameState.finalChallenge.restoredTargetsTotal = 0;
+      gameState.finalChallenge.stageStartResources = {
+        energy: level.resources.energy,
+        tools: level.resources.tools,
+        waterReserve: level.resources.waterReserve,
+      };
+    }
+    applyFinalStageToLevel(level, gameState.finalChallenge.currentStageIndex);
+  }
 
   gameState.currentLevelIndex = safeIndex;
   gameState.elapsedTime = 0;
@@ -1382,8 +1503,24 @@ function loadLevel(levelIndex) {
   gameState.switchMessage = { text: "", timer: 0, isActive: false };
   gameState.floatingTexts = [];
 
-  // Phase 6: Initialize / restore starting resources
-  initLevelResources(level);
+  // Phase 6 & 18: Initialize or restore stage-start resources
+  if (level.isMultiStage && preserveStage) {
+    const saved = gameState.finalChallenge.stageStartResources;
+    initLevelResources({
+      resources: {
+        energy: saved.energy,
+        tools: saved.tools,
+        waterReserve: saved.waterReserve,
+      },
+    });
+    // Preserve max bars from Level 5's full capacity
+    gameState.resources.maxEnergy = level.resources.energy;
+    gameState.resources.maxTools = level.resources.tools;
+    gameState.resources.maxWaterReserve = level.resources.waterReserve;
+    updateResourceHUD();
+  } else {
+    initLevelResources(level);
+  }
 
   // Reset Phase 3 water-flow state for the level
   gameState.water.isFlowing = true;
@@ -1535,6 +1672,20 @@ function startGame() {
 }
 
 function restartLevel() {
+  const level = getCurrentLevel();
+  if (level.isMultiStage) {
+    // If all 3 stages were completed, replay from Stage 1; otherwise restart current stage only
+    const allDone =
+      gameState.levelCompleted &&
+      gameState.finalChallenge.currentStageIndex >= FINAL_STAGES.length - 1;
+    if (allDone) {
+      gameState.score = 0;
+      loadLevel(gameState.currentLevelIndex, false);
+    } else {
+      loadLevel(gameState.currentLevelIndex, true);
+    }
+    return;
+  }
   gameState.score = 0;
   loadLevel(gameState.currentLevelIndex);
 }
@@ -1625,27 +1776,49 @@ function completeLevel() {
     completionRestartBtn.textContent = "↻ Replay Level 4";
     victoryLevelsBtn.classList.remove("hidden");
   } else if (level.id === 5) {
-    const clearedCount = gameState.obstacles.filter((o) => o.removed).length;
-    const restoredNames = gameState.ecosystemTargets
-      .filter((t) => t.isRestored)
-      .map((t) => `✓ ${t.name}`)
-      .join(" • ");
+    const fc = gameState.finalChallenge;
+    const stageIdx = fc.currentStageIndex;
+    const stage = FINAL_STAGES[stageIdx];
+    const restoredHere = gameState.ecosystemTargets.filter((t) => t.isRestored).length;
+    if (!fc.completedStages[stageIdx]) {
+      fc.completedStages[stageIdx] = true;
+      fc.restoredTargetsTotal += restoredHere;
+    }
+
     const r = gameState.resources;
     const waterPct = r.maxWaterReserve > 0 ? Math.ceil((r.waterReserve / r.maxWaterReserve) * 100) : 0;
+    const isLastStage = stageIdx >= FINAL_STAGES.length - 1;
 
-    completionBadge.textContent = "Heart of the Valley Saved!";
-    completionTitle.textContent = "LEVEL 5 COMPLETED";
-    completionSubtitle.textContent =
-      "You mastered every resource-management puzzle and restored the entire river valley!";
-    victorySummary.innerHTML = `
-      <div><strong>Restored Targets:</strong> ${restoredNames}</div>
-      <div><strong>Remaining Resources:</strong> ${clearedCount}/${gameState.obstacles.length} Obstacles Cleared • ⚡ ${Math.ceil(r.energy)}/${r.maxEnergy} Energy • 🔧 ${r.tools}/${r.maxTools} Tools • 💧 ${waterPct}% Water</div>
-    `;
-    victorySummary.classList.remove("hidden");
-    continueNote.classList.add("hidden");
-    continueBtn.classList.add("hidden");
-    completionRestartBtn.textContent = "↻ Replay Level 5";
-    victoryLevelsBtn.classList.remove("hidden");
+    if (!isLastStage) {
+      completionBadge.textContent = `Stage ${stage.stageNumber} of ${FINAL_STAGES.length} Complete!`;
+      completionTitle.textContent = `STAGE ${stage.stageNumber} COMPLETED`;
+      completionSubtitle.textContent = `${stage.name} restored! Carry your remaining resources into Stage ${stage.stageNumber + 1}.`;
+      victorySummary.innerHTML = `
+        <div><strong>Stage Objective:</strong> ${stage.objective}</div>
+        <div><strong>Carried-Over Resources:</strong> ⚡ ${Math.ceil(r.energy)} Energy • 🔧 ${r.tools} Tools • 💧 ${waterPct}% Water</div>
+      `;
+      victorySummary.classList.remove("hidden");
+      continueNote.classList.add("hidden");
+      continueBtn.textContent = `Continue to Stage ${stage.stageNumber + 1} ▶`;
+      continueBtn.classList.remove("hidden");
+      completionRestartBtn.textContent = `↻ Restart Stage ${stage.stageNumber}`;
+      victoryLevelsBtn.classList.remove("hidden");
+    } else {
+      completionBadge.textContent = "All 3 Stages Complete!";
+      completionTitle.textContent = "FINAL CHALLENGE COMPLETED!";
+      completionSubtitle.textContent =
+        "You conquered all 3 stages of Heart of the Valley and restored the entire river ecosystem!";
+      victorySummary.innerHTML = `
+        <div><strong>Total Targets Restored:</strong> ${fc.restoredTargetsTotal} Ecosystem Targets across 3 Stages</div>
+        <div><strong>Remaining Resources:</strong> ⚡ ${Math.ceil(r.energy)}/${r.maxEnergy} Energy • 🔧 ${r.tools}/${r.maxTools} Tools • 💧 ${waterPct}% Water</div>
+      `;
+      victorySummary.classList.remove("hidden");
+      continueNote.classList.add("hidden");
+      continueBtn.textContent = "Continue ▶";
+      continueBtn.classList.add("hidden");
+      completionRestartBtn.textContent = "↻ Replay Final Challenge";
+      victoryLevelsBtn.classList.remove("hidden");
+    }
   }
 
   completionScore.textContent = String(gameState.score);
@@ -1818,6 +1991,19 @@ function setupInputListeners() {
 
   continueBtn.addEventListener("click", () => {
     const current = getCurrentLevel();
+    if (current.isMultiStage && gameState.finalChallenge.currentStageIndex < FINAL_STAGES.length - 1) {
+      // Carry over remaining resources into the next stage
+      const r = gameState.resources;
+      gameState.finalChallenge.stageStartResources = {
+        energy: Math.ceil(r.energy),
+        tools: r.tools,
+        waterReserve: Math.ceil(r.waterReserve),
+      };
+      gameState.finalChallenge.currentStageIndex += 1;
+      continueBtn.textContent = "Continue ▶";
+      loadLevel(gameState.currentLevelIndex, true);
+      return;
+    }
     if (current.id === 1 && gameState.unlockedLevel >= 2) {
       openLevelIntro(1);
     } else if (current.id === 2 && gameState.unlockedLevel >= 3) {
@@ -2014,6 +2200,9 @@ function isBranchBlocked(branchId) {
 // PHASE 14: ENVIRONMENTAL CHALLENGE HELPERS
 // ---------------------------------------------------------
 function getLevelWeatherCycle(level) {
+  if (level.isMultiStage && level.currentStage && level.currentStage.weatherCycle) {
+    return level.currentStage.weatherCycle;
+  }
   if (level.id === 1) return ["clear", "rainfall", "clear"];
   if (level.id === 2) return ["clear", "dry_weather", "rainfall", "clear"];
   if (level.id === 4) return ["dry_weather", "rainfall", "high_water", "clear"];
@@ -3522,7 +3711,10 @@ function drawRestorationChecklist() {
     const rowY = y + 34 + total * 20;
     ctx.fillStyle = "#7dd3fc";
     ctx.font = "bold 11px 'Trebuchet MS', sans-serif";
-    ctx.fillText(`Circuit Progress: ${circuitPct}%`, x + 12, rowY);
+    const stageLabel = level.isMultiStage
+      ? `Stage ${gameState.finalChallenge.currentStageIndex + 1}/${FINAL_STAGES.length} • Circuit: ${circuitPct}%`
+      : `Circuit Progress: ${circuitPct}%`;
+    ctx.fillText(stageLabel, x + 12, rowY);
   }
 
   ctx.restore();
@@ -4206,12 +4398,17 @@ function drawLevelBanner(level) {
   ctx.roundRect(GAME_WIDTH / 2 - 340, GAME_HEIGHT - 54, 680, 36, 18);
   ctx.fill();
 
+  const levelTitle =
+    level.isMultiStage && level.currentStage
+      ? `Level ${level.id} (Stage ${level.currentStage.stageNumber}/${FINAL_STAGES.length}): ${level.currentStage.name}`
+      : `Level ${level.id}: ${level.name}`;
+
   ctx.fillStyle = "#ecfdf5";
   ctx.font = "bold 14px 'Trebuchet MS', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(
-    `Level ${level.id}: ${level.name}  •  Terrain: ${currentTerrain.label} (Elev ${currentTerrain.elevation})  •  ${currentTerrain.speedMultiplier.toFixed(1)}x Flow`,
+    `${levelTitle}  •  Terrain: ${currentTerrain.label} (Elev ${currentTerrain.elevation})  •  ${currentTerrain.speedMultiplier.toFixed(1)}x Flow`,
     GAME_WIDTH / 2,
     GAME_HEIGHT - 36
   );
