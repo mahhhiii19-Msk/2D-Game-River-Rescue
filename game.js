@@ -76,6 +76,14 @@ const gameState = {
   // Animation timers
   waterOffset: 0,
   cloudOffset: 0,
+  ambientTime: 0,
+
+  // Lightweight decorative butterflies (separate from gameplay obstacles)
+  butterflies: [
+    { baseX: 290, baseY: 490, speed: 1.4, phase: 0.0, color: "#f472b6" },
+    { baseX: 520, baseY: 360, speed: 1.1, phase: 2.1, color: "#facc15" },
+    { baseX: 740, baseY: 470, speed: 1.6, phase: 4.2, color: "#38bdf8" },
+  ],
 
   // Basic mouse interaction state (in 1280x720 logical coordinates)
   mouse: {
