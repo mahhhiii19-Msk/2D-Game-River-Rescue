@@ -9,6 +9,42 @@
 const GAME_WIDTH = 1280;
 const GAME_HEIGHT = 720;
 
+// Phase 10: Terrain types with elevation & gravity flow multipliers
+const TERRAIN_TYPES = {
+  elevated: {
+    label: "Elevated",
+    tag: "HIGH ▲",
+    elevation: 3,
+    speedMultiplier: 0.78,
+    fillColor: "rgba(217, 119, 6, 0.22)",
+    badgeColor: "#fbbf24",
+  },
+  slope: {
+    label: "Downhill Slope",
+    tag: "SLOPE ↘",
+    elevation: 2,
+    speedMultiplier: 1.5,
+    fillColor: "rgba(56, 189, 248, 0.2)",
+    badgeColor: "#38bdf8",
+  },
+  flat: {
+    label: "Flat Valley",
+    tag: "FLAT →",
+    elevation: 1,
+    speedMultiplier: 1.0,
+    fillColor: "rgba(74, 222, 128, 0.16)",
+    badgeColor: "#86efac",
+  },
+  low: {
+    label: "Lowland Basin",
+    tag: "LOW ▼",
+    elevation: 0,
+    speedMultiplier: 1.2,
+    fillColor: "rgba(14, 165, 233, 0.22)",
+    badgeColor: "#7dd3fc",
+  },
+};
+
 // Prepared structure for 5 levels (to be expanded in future phases)
 const LEVELS = [
   {
@@ -98,6 +134,13 @@ const LEVELS = [
     ],
     // Phase 6: Configurable starting resources
     resources: { energy: 60, tools: 4, waterReserve: 100 },
+    // Phase 10: Terrain elevation zones along the river
+    terrainZones: [
+      { type: "elevated", startT: 0.0, endT: 0.25 },
+      { type: "slope", startT: 0.25, endT: 0.55 },
+      { type: "flat", startT: 0.55, endT: 0.80 },
+      { type: "low", startT: 0.80, endT: 1.0 },
+    ],
   },
   {
     id: 2,
@@ -187,6 +230,12 @@ const LEVELS = [
       },
     ],
     resources: { energy: 50, tools: 3, waterReserve: 95 },
+    terrainZones: [
+      { type: "elevated", startT: 0.0, endT: 0.22 },
+      { type: "slope", startT: 0.22, endT: 0.58 },
+      { type: "flat", startT: 0.58, endT: 0.82 },
+      { type: "low", startT: 0.82, endT: 1.0 },
+    ],
   },
   {
     id: 3,
@@ -301,6 +350,12 @@ const LEVELS = [
       },
     ],
     resources: { energy: 45, tools: 3, waterReserve: 90 },
+    terrainZones: [
+      { type: "elevated", branchId: "north", startT: 0.15, endT: 0.55 },
+      { type: "slope", branchId: "north", startT: 0.55, endT: 1.0 },
+      { type: "slope", branchId: "south", startT: 0.05, endT: 0.65 },
+      { type: "low", branchId: "south", startT: 0.65, endT: 1.0 },
+    ],
   },
   {
     id: 4,
@@ -1265,10 +1320,31 @@ function isBranchBlocked(branchId) {
   return gameState.obstacles.some((obs) => obs.branchId === branchId && !obs.removed);
 }
 
+// ---------------------------------------------------------
+// PHASE 10: TERRAIN & WATER-DIRECTION HELPERS
+// ---------------------------------------------------------
+function getTerrainAtProgress(level, progress, branchId = null) {
+  const zones = level.terrainZones || [];
+  for (const z of zones) {
+    if (branchId && z.branchId !== branchId) continue;
+    if (!branchId && z.branchId) continue;
+    if (progress >= z.startT && progress <= z.endT) {
+      return TERRAIN_TYPES[z.type] || TERRAIN_TYPES.flat;
+    }
+  }
+  return TERRAIN_TYPES.flat;
+}
+
+function getTerrainFlowMultiplier(level, progress, branchId = null) {
+  const terrain = getTerrainAtProgress(level, progress, branchId);
+  return terrain.speedMultiplier;
+}
+
 function updateBranchingWater(dt) {
+  const level = getCurrentLevel();
   const b = gameState.branching;
 
-  // 1. Flow from River Source to River Fork
+  // 1. Flow from River Source to River Fork (elevated -> slope)
   if (b.trunkProgress < 1) {
     b.trunkProgress = Math.min(1, b.trunkProgress + dt * 0.28);
     if (b.trunkProgress >= 1 && !b.forkReachedNotified) {
@@ -1278,15 +1354,16 @@ function updateBranchingWater(dt) {
     return;
   }
 
-  // 2. Flow along the currently selected branch
+  // 2. Flow along the currently selected branch, modulated by terrain elevation
   const selectedId = b.selectedBranchId;
   const maxAllowed = getMaxAllowedBranchProgress(selectedId);
   const current = b.branchProgress[selectedId] || 0;
+  const terrainMult = getTerrainFlowMultiplier(level, current, selectedId);
 
   if (current < maxAllowed) {
     b.branchProgress[selectedId] = Math.min(
       maxAllowed,
-      current + dt * gameState.water.flowSpeed
+      current + dt * gameState.water.flowSpeed * terrainMult
     );
   }
 
@@ -1396,10 +1473,11 @@ function update(dt) {
           updateBranchingWater(dt);
         } else {
           const maxProgress = getMaxAllowedWaterProgress();
+          const terrainMult = getTerrainFlowMultiplier(level, gameState.water.flowProgress);
           if (gameState.water.flowProgress < maxProgress) {
             gameState.water.flowProgress = Math.min(
               maxProgress,
-              gameState.water.flowProgress + dt * gameState.water.flowSpeed
+              gameState.water.flowProgress + dt * gameState.water.flowSpeed * terrainMult
             );
           }
           checkDestinationReached();
@@ -3013,21 +3091,72 @@ function drawFloatingTexts() {
   }
 }
 
+function drawTerrainZones(level) {
+  const zones = level.terrainZones || [];
+  if (zones.length === 0) return;
+
+  ctx.save();
+  for (const zone of zones) {
+    const info = TERRAIN_TYPES[zone.type];
+    if (!info) continue;
+
+    let curve;
+    if (level.hasBranches && zone.branchId) {
+      const branch = level.branches.find((b) => b.id === zone.branchId);
+      if (!branch) continue;
+      curve = branch.curve;
+    } else if (!level.hasBranches && !zone.branchId) {
+      curve = getRiverCurvePoints(level);
+    } else {
+      continue;
+    }
+
+    const midT = (zone.startT + zone.endT) * 0.5;
+    const pt = getPointOnCubicBezier(midT, curve.p0, curve.p1, curve.p2, curve.p3);
+
+    // Subtle terrain ground highlight under the river zone
+    ctx.fillStyle = info.fillColor;
+    ctx.beginPath();
+    ctx.ellipse(pt.x, pt.y, 72, 44, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Small elevation / terrain tag along the riverbank
+    const tagY = zone.branchId === "north" ? pt.y - 52 : pt.y + 52;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+    ctx.beginPath();
+    ctx.roundRect(pt.x - 36, tagY - 10, 72, 20, 10);
+    ctx.fill();
+
+    ctx.fillStyle = info.badgeColor;
+    ctx.font = "bold 10px 'Trebuchet MS', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(info.tag, pt.x, tagY);
+  }
+  ctx.restore();
+}
+
 function drawLevelBanner(level) {
   if (gameState.screen !== "playing") return;
 
+  const activeBranchId = level.hasBranches ? gameState.branching.selectedBranchId : null;
+  const activeProgress = level.hasBranches
+    ? gameState.branching.branchProgress[activeBranchId] || 0
+    : gameState.water.flowProgress;
+  const currentTerrain = getTerrainAtProgress(level, activeProgress, activeBranchId);
+
   ctx.save();
-  ctx.fillStyle = "rgba(15, 38, 24, 0.72)";
+  ctx.fillStyle = "rgba(15, 38, 24, 0.76)";
   ctx.beginPath();
-  ctx.roundRect(GAME_WIDTH / 2 - 280, GAME_HEIGHT - 54, 560, 36, 18);
+  ctx.roundRect(GAME_WIDTH / 2 - 340, GAME_HEIGHT - 54, 680, 36, 18);
   ctx.fill();
 
   ctx.fillStyle = "#ecfdf5";
-  ctx.font = "bold 15px 'Trebuchet MS', sans-serif";
+  ctx.font = "bold 14px 'Trebuchet MS', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(
-    `Level ${level.id}: ${level.name}  •  Click the obstacles to clear the river!`,
+    `Level ${level.id}: ${level.name}  •  Terrain: ${currentTerrain.label} (Elev ${currentTerrain.elevation})  •  ${currentTerrain.speedMultiplier.toFixed(1)}x Flow`,
     GAME_WIDTH / 2,
     GAME_HEIGHT - 36
   );
@@ -3043,6 +3172,7 @@ function render() {
   drawClouds();
   drawMountains();
   drawRollingHillsAndGround();
+  drawTerrainZones(level);
   drawConnectedRiverSections();
   drawRiverPath(level);
   drawObstacles();
