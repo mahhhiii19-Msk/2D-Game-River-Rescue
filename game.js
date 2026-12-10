@@ -18,9 +18,9 @@ const LEVELS = [
     destination: { x: 1120, y: 455, radius: 74 },
     // Phase 4: Gameplay obstacles placed along the river path (t = 0..1)
     obstacles: [
-      { id: "obs-rock-1", type: "rock", t: 0.27, radius: 34, points: 100 },
-      { id: "obs-log-1", type: "log", t: 0.54, radius: 36, points: 150 },
-      { id: "obs-mud-1", type: "mud", t: 0.80, radius: 34, points: 120 },
+      { id: "obs-rock-1", type: "rock", t: 0.27, radius: 34, points: 100, toolCost: 1 },
+      { id: "obs-log-1", type: "log", t: 0.54, radius: 36, points: 150, toolCost: 1 },
+      { id: "obs-mud-1", type: "mud", t: 0.80, radius: 34, points: 120, toolCost: 1 },
     ],
     // Phase 5: Environmental switches (reusable across levels; optional in Level 1)
     switches: [
@@ -31,6 +31,7 @@ const LEVELS = [
         x: 345,
         y: 290,
         radius: 28,
+        energyCost: 15,
         connectedSection: "channel",
         activeMessage: "Wooden Lever Activated: Small Water Channel Opened!",
         inactiveMessage: "Wooden Lever Deactivated: Small Water Channel Closed.",
@@ -42,6 +43,7 @@ const LEVELS = [
         x: 640,
         y: 525,
         radius: 28,
+        energyCost: 20,
         connectedSection: "secondary_route",
         activeMessage: "Stone Switch Activated: Secondary Water Route Flowing!",
         inactiveMessage: "Stone Switch Deactivated: Secondary Water Route Paused.",
@@ -53,11 +55,14 @@ const LEVELS = [
         x: 910,
         y: 350,
         radius: 28,
+        energyCost: 25,
         connectedSection: "river_gate",
         activeMessage: "Water Gate Switch Activated: River Gate Opened!",
         inactiveMessage: "Water Gate Switch Deactivated: River Gate Closed.",
       },
     ],
+    // Phase 6: Configurable starting resources
+    resources: { energy: 60, tools: 4, waterReserve: 100 },
   },
   {
     id: 2,
@@ -66,6 +71,7 @@ const LEVELS = [
     destination: { x: 1125, y: 500, radius: 74 },
     obstacles: [],
     switches: [],
+    resources: { energy: 50, tools: 3, waterReserve: 95 },
   },
   {
     id: 3,
@@ -74,6 +80,7 @@ const LEVELS = [
     destination: { x: 1110, y: 340, radius: 74 },
     obstacles: [],
     switches: [],
+    resources: { energy: 45, tools: 3, waterReserve: 90 },
   },
   {
     id: 4,
@@ -82,6 +89,7 @@ const LEVELS = [
     destination: { x: 1120, y: 430, radius: 74 },
     obstacles: [],
     switches: [],
+    resources: { energy: 40, tools: 3, waterReserve: 85 },
   },
   {
     id: 5,
@@ -90,6 +98,7 @@ const LEVELS = [
     destination: { x: 1125, y: 420, radius: 74 },
     obstacles: [],
     switches: [],
+    resources: { energy: 35, tools: 3, waterReserve: 80 },
   },
 ];
 
@@ -106,6 +115,16 @@ const hudLevel = document.getElementById("hud-level");
 const hudScore = document.getElementById("hud-score");
 const hudTimer = document.getElementById("hud-timer");
 const restartBtn = document.getElementById("restart-btn");
+
+// Phase 6: Resource HUD elements
+const hudEnergyPill = document.getElementById("hud-energy-pill");
+const hudEnergyBar = document.getElementById("hud-energy-bar");
+const hudEnergyText = document.getElementById("hud-energy-text");
+const hudToolsPill = document.getElementById("hud-tools-pill");
+const hudToolsText = document.getElementById("hud-tools-text");
+const hudWaterPill = document.getElementById("hud-water-pill");
+const hudWaterBar = document.getElementById("hud-water-bar");
+const hudWaterText = document.getElementById("hud-water-text");
 
 // Phase 4: Level completion overlay elements
 const completionScreen = document.getElementById("completion-screen");
@@ -172,6 +191,25 @@ const gameState = {
     timer: 0,
     isActive: false,
   },
+
+  // Phase 6: Limited resource tracking & visual consumption feedback
+  resources: {
+    energy: 60,
+    maxEnergy: 60,
+    startEnergy: 60,
+    energyUsed: 0,
+    tools: 4,
+    maxTools: 4,
+    startTools: 4,
+    toolsUsed: 0,
+    waterReserve: 100,
+    maxWaterReserve: 100,
+    startWaterReserve: 100,
+    waterUsed: 0,
+    waterDrainPerSecond: 2.2,
+    lowWaterWarned: false,
+  },
+  floatingTexts: [],
 };
 
 // ---------------------------------------------------------
@@ -220,12 +258,151 @@ function showSwitchMessage(text, isActive) {
   gameState.switchMessage.isActive = isActive;
 }
 
+// ---------------------------------------------------------
+// 4B. RESOURCE MANAGEMENT SYSTEM (PHASE 6)
+// ---------------------------------------------------------
+function initLevelResources(level) {
+  const cfg = level.resources || { energy: 60, tools: 4, waterReserve: 100 };
+  const r = gameState.resources;
+
+  r.startEnergy = cfg.energy;
+  r.maxEnergy = cfg.energy;
+  r.energy = cfg.energy;
+  r.energyUsed = 0;
+
+  r.startTools = cfg.tools;
+  r.maxTools = cfg.tools;
+  r.tools = cfg.tools;
+  r.toolsUsed = 0;
+
+  r.startWaterReserve = cfg.waterReserve;
+  r.maxWaterReserve = cfg.waterReserve;
+  r.waterReserve = cfg.waterReserve;
+  r.waterUsed = 0;
+  r.lowWaterWarned = false;
+
+  updateResourceHUD();
+}
+
+function spawnFloatingText(x, y, text, color = "#fde047") {
+  gameState.floatingTexts.push({
+    x,
+    y: y - 18,
+    text,
+    color,
+    alpha: 1,
+  });
+}
+
+function canUseTool(cost = 1) {
+  return gameState.resources.tools >= cost;
+}
+
+function consumeTool(cost, x, y) {
+  const r = gameState.resources;
+  if (r.tools < cost) return false;
+
+  r.tools = Math.max(0, r.tools - cost);
+  r.toolsUsed += cost;
+  updateResourceHUD();
+  spawnFloatingText(x, y, `-${cost} 🔧`, "#fde047");
+
+  if (r.tools === 1) {
+    showSwitchMessage("Warning: Only 1 Tool remaining!", false);
+  } else if (r.tools === 0) {
+    showSwitchMessage("All Tools used!", false);
+  } else {
+    showSwitchMessage(`Used ${cost} Tool (${r.tools} remaining)`, true);
+  }
+  return true;
+}
+
+function canUseEnergy(cost = 0) {
+  return gameState.resources.energy >= cost;
+}
+
+function consumeEnergy(cost, x, y) {
+  const r = gameState.resources;
+  if (r.energy < cost) return false;
+
+  r.energy = Math.max(0, r.energy - cost);
+  r.energyUsed += cost;
+  updateResourceHUD();
+
+  if (cost > 0) {
+    spawnFloatingText(x, y, `-${cost} ⚡`, "#facc15");
+    if (r.energy <= r.maxEnergy * 0.25 && r.energy > 0) {
+      showSwitchMessage(`Low Energy! (${r.energy} left)`, false);
+    }
+  }
+  return true;
+}
+
+function drainWaterReserve(dt) {
+  const r = gameState.resources;
+  if (r.waterReserve <= 0) return false;
+
+  // Extra slight draw if bonus channels/gates are active
+  const activeSwitches = gameState.switches.filter((sw) => sw.isActive).length;
+  const drainRate = r.waterDrainPerSecond + activeSwitches * 0.4;
+  const delta = drainRate * dt;
+
+  r.waterReserve = Math.max(0, r.waterReserve - delta);
+  r.waterUsed += delta;
+
+  if (!r.lowWaterWarned && r.waterReserve <= r.maxWaterReserve * 0.25 && r.waterReserve > 0) {
+    r.lowWaterWarned = true;
+    showSwitchMessage("Warning: Water Reserve is running low!", false);
+  }
+
+  if (r.waterReserve <= 0) {
+    gameState.water.isFlowing = false;
+    showSwitchMessage("Water Reserve depleted! Restart level to try again.", false);
+    updateResourceHUD();
+    return false;
+  }
+
+  updateResourceHUD();
+  return true;
+}
+
+function updateResourceHUD() {
+  const r = gameState.resources;
+
+  const energyPct = r.maxEnergy > 0 ? Math.max(0, Math.min(100, (r.energy / r.maxEnergy) * 100)) : 0;
+  hudEnergyBar.style.width = `${energyPct}%`;
+  hudEnergyText.textContent = `${Math.ceil(r.energy)}/${r.maxEnergy}`;
+  hudEnergyPill.classList.toggle("low-warning", r.energy <= r.maxEnergy * 0.25);
+
+  hudToolsText.textContent = `${r.tools} / ${r.maxTools}`;
+  hudToolsPill.classList.toggle("low-warning", r.tools <= 1);
+
+  const waterPct =
+    r.maxWaterReserve > 0
+      ? Math.max(0, Math.min(100, (r.waterReserve / r.maxWaterReserve) * 100))
+      : 0;
+  hudWaterBar.style.width = `${waterPct}%`;
+  hudWaterText.textContent = `${Math.ceil(waterPct)}%`;
+  hudWaterPill.classList.toggle("low-warning", waterPct <= 25);
+}
+
 function activateSwitch(switchObj) {
   if (!switchObj || switchObj.isAnimating || switchObj.isActive) return false;
+
+  const energyCost = switchObj.energyCost || 0;
+  if (!canUseEnergy(energyCost)) {
+    showSwitchMessage(
+      `Not enough Energy! Need ${energyCost} ⚡ (have ${Math.ceil(gameState.resources.energy)} ⚡).`,
+      false
+    );
+    return false;
+  }
+
+  consumeEnergy(energyCost, switchObj.x, switchObj.y);
   switchObj.isActive = true;
   switchObj.isAnimating = true;
   switchObj.activationStatus = "activating";
-  showSwitchMessage(switchObj.activeMessage, true);
+  showSwitchMessage(`${switchObj.activeMessage} (-${energyCost} ⚡)`, true);
   return true;
 }
 
@@ -258,6 +435,10 @@ function loadLevel(levelIndex) {
   gameState.obstacles = buildLevelObstacles(level);
   gameState.switches = buildLevelSwitches(level);
   gameState.switchMessage = { text: "", timer: 0, isActive: false };
+  gameState.floatingTexts = [];
+
+  // Phase 6: Initialize / restore starting resources
+  initLevelResources(level);
 
   // Reset Phase 3 water-flow state for the level
   gameState.water.isFlowing = true;
@@ -373,6 +554,17 @@ function updateMouseHover() {
 
 function removeObstacle(obstacle) {
   if (obstacle.removed || obstacle.removing || gameState.levelCompleted) return;
+
+  // Phase 6: Check & consume required tool before removing obstacle
+  const toolCost = obstacle.toolCost || 0;
+  if (toolCost > 0 && !canUseTool(toolCost)) {
+    showSwitchMessage("Not enough Tools! Restart level to try again.", false);
+    return;
+  }
+
+  if (toolCost > 0) {
+    consumeTool(toolCost, obstacle.x, obstacle.y);
+  }
 
   // Update obstacle state immediately
   obstacle.removed = true;
@@ -600,6 +792,16 @@ function update(dt) {
     gameState.switchMessage.timer = Math.max(0, gameState.switchMessage.timer - dt);
   }
 
+  // Update floating resource consumption texts
+  for (let i = gameState.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = gameState.floatingTexts[i];
+    ft.y -= dt * 36;
+    ft.alpha -= dt * 0.9;
+    if (ft.alpha <= 0) {
+      gameState.floatingTexts.splice(i, 1);
+    }
+  }
+
   // Advance timer, water-flow progress, and restoration while actively playing
   if (gameState.screen === "playing") {
     if (!gameState.levelCompleted) {
@@ -608,14 +810,17 @@ function update(dt) {
     }
 
     if (gameState.water.isFlowing && !gameState.water.hasReachedDestination) {
-      const maxProgress = getMaxAllowedWaterProgress();
-      if (gameState.water.flowProgress < maxProgress) {
-        gameState.water.flowProgress = Math.min(
-          maxProgress,
-          gameState.water.flowProgress + dt * gameState.water.flowSpeed
-        );
+      const hasWater = drainWaterReserve(dt);
+      if (hasWater) {
+        const maxProgress = getMaxAllowedWaterProgress();
+        if (gameState.water.flowProgress < maxProgress) {
+          gameState.water.flowProgress = Math.min(
+            maxProgress,
+            gameState.water.flowProgress + dt * gameState.water.flowSpeed
+          );
+        }
+        checkDestinationReached();
       }
-      checkDestinationReached();
     }
 
     // Animate ecosystem restoration once water reaches the destination
@@ -1768,7 +1973,7 @@ function drawSwitchFeedbackMessage() {
   ctx.lineWidth = 2;
 
   ctx.beginPath();
-  ctx.roundRect(GAME_WIDTH / 2 - 250, 74, 500, 36, 18);
+  ctx.roundRect(GAME_WIDTH / 2 - 250, 108, 500, 36, 18);
   ctx.fill();
   ctx.stroke();
 
@@ -1776,9 +1981,24 @@ function drawSwitchFeedbackMessage() {
   ctx.font = "bold 14px 'Trebuchet MS', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(gameState.switchMessage.text, GAME_WIDTH / 2, 92);
+  ctx.fillText(gameState.switchMessage.text, GAME_WIDTH / 2, 126);
 
   ctx.restore();
+}
+
+function drawFloatingTexts() {
+  for (const ft of gameState.floatingTexts) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, ft.alpha);
+    ctx.font = "bold 18px 'Trebuchet MS', sans-serif";
+    ctx.textAlign = "center";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.strokeText(ft.text, ft.x, ft.y);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+    ctx.restore();
+  }
 }
 
 function drawLevelBanner(level) {
@@ -1821,6 +2041,7 @@ function render() {
   drawDryEcosystem(level);
   drawButterflies();
   drawClickRipples();
+  drawFloatingTexts();
   drawSwitchFeedbackMessage();
   drawLevelBanner(level);
 }
@@ -1848,6 +2069,7 @@ function gameLoop(timestamp) {
 // ---------------------------------------------------------
 function init() {
   setupInputListeners();
+  initLevelResources(getCurrentLevel());
   updateHUD();
   requestAnimationFrame(gameLoop);
 }

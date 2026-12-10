@@ -10,20 +10,49 @@
   <!-- Main responsive wrapper that centers and scales the 16:9 game stage -->
   <main class="game-shell">
     <div id="game-container" class="game-container">
-      <!-- Top HUD bar: Score, Level, Timer, and Restart button -->
+      <!-- Top HUD bar: Score, Level, Timer, Resources, and Restart button -->
       <header id="hud" class="hud hidden" aria-label="Game Heads-Up Display">
-        <div class="hud-stats">
-          <div class="hud-pill">
-            <span class="hud-label">Level</span>
-            <span id="hud-level" class="hud-value">1 / 5</span>
+        <div class="hud-left">
+          <div class="hud-stats">
+            <div class="hud-pill">
+              <span class="hud-label">Level</span>
+              <span id="hud-level" class="hud-value">1 / 5</span>
+            </div>
+            <div class="hud-pill">
+              <span class="hud-label">Score</span>
+              <span id="hud-score" class="hud-value">0</span>
+            </div>
+            <div class="hud-pill">
+              <span class="hud-label">Time</span>
+              <span id="hud-timer" class="hud-value">00:00</span>
+            </div>
           </div>
-          <div class="hud-pill">
-            <span class="hud-label">Score</span>
-            <span id="hud-score" class="hud-value">0</span>
-          </div>
-          <div class="hud-pill">
-            <span class="hud-label">Time</span>
-            <span id="hud-timer" class="hud-value">00:00</span>
+
+          <!-- Phase 6: Limited Resource Indicators -->
+          <div class="hud-resources" aria-label="Player Resources">
+            <div id="hud-energy-pill" class="resource-pill">
+              <span class="resource-icon" aria-hidden="true">⚡</span>
+              <span class="hud-label">Energy</span>
+              <div class="resource-bar-track">
+                <div id="hud-energy-bar" class="resource-bar-fill energy-fill" style="width: 100%"></div>
+              </div>
+              <span id="hud-energy-text" class="resource-value">60/60</span>
+            </div>
+
+            <div id="hud-tools-pill" class="resource-pill">
+              <span class="resource-icon" aria-hidden="true">🔧</span>
+              <span class="hud-label">Tools</span>
+              <span id="hud-tools-text" class="resource-value">4 / 4</span>
+            </div>
+
+            <div id="hud-water-pill" class="resource-pill">
+              <span class="resource-icon" aria-hidden="true">💧</span>
+              <span class="hud-label">Water</span>
+              <div class="resource-bar-track">
+                <div id="hud-water-bar" class="resource-bar-fill water-fill" style="width: 100%"></div>
+              </div>
+              <span id="hud-water-text" class="resource-value">100%</span>
+            </div>
           </div>
         </div>
 
@@ -40,7 +69,7 @@
       <!-- Simple Welcome Screen Overlay -->
       <section id="welcome-screen" class="welcome-overlay" aria-label="Welcome Screen">
         <div class="welcome-card">
-          <div class="welcome-badge">Phase 5 • Nature Puzzle</div>
+          <div class="welcome-badge">Phase 6 • Nature Puzzle</div>
           <h1 class="welcome-title">RIVER RESCUE</h1>
           <p class="welcome-subtitle">
             Clear the obstacles and guide the flowing river back to the dry ecosystem.
