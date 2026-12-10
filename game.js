@@ -22,6 +22,42 @@ const LEVELS = [
       { id: "obs-log-1", type: "log", t: 0.54, radius: 36, points: 150 },
       { id: "obs-mud-1", type: "mud", t: 0.80, radius: 34, points: 120 },
     ],
+    // Phase 5: Environmental switches (reusable across levels; optional in Level 1)
+    switches: [
+      {
+        id: "sw-lever-1",
+        type: "wooden_lever",
+        label: "Wooden Lever",
+        x: 345,
+        y: 290,
+        radius: 28,
+        connectedSection: "channel",
+        activeMessage: "Wooden Lever Activated: Small Water Channel Opened!",
+        inactiveMessage: "Wooden Lever Deactivated: Small Water Channel Closed.",
+      },
+      {
+        id: "sw-stone-1",
+        type: "stone_pressure",
+        label: "Stone Pressure Switch",
+        x: 640,
+        y: 525,
+        radius: 28,
+        connectedSection: "secondary_route",
+        activeMessage: "Stone Switch Activated: Secondary Water Route Flowing!",
+        inactiveMessage: "Stone Switch Deactivated: Secondary Water Route Paused.",
+      },
+      {
+        id: "sw-gate-1",
+        type: "water_gate",
+        label: "Water Gate Switch",
+        x: 910,
+        y: 350,
+        radius: 28,
+        connectedSection: "river_gate",
+        activeMessage: "Water Gate Switch Activated: River Gate Opened!",
+        inactiveMessage: "Water Gate Switch Deactivated: River Gate Closed.",
+      },
+    ],
   },
   {
     id: 2,
@@ -29,6 +65,7 @@ const LEVELS = [
     source: { x: 140, y: 310, radius: 58 },
     destination: { x: 1125, y: 500, radius: 74 },
     obstacles: [],
+    switches: [],
   },
   {
     id: 3,
@@ -36,6 +73,7 @@ const LEVELS = [
     source: { x: 155, y: 460, radius: 58 },
     destination: { x: 1110, y: 340, radius: 74 },
     obstacles: [],
+    switches: [],
   },
   {
     id: 4,
@@ -43,6 +81,7 @@ const LEVELS = [
     source: { x: 145, y: 350, radius: 58 },
     destination: { x: 1120, y: 430, radius: 74 },
     obstacles: [],
+    switches: [],
   },
   {
     id: 5,
@@ -50,6 +89,7 @@ const LEVELS = [
     source: { x: 150, y: 400, radius: 58 },
     destination: { x: 1125, y: 420, radius: 74 },
     obstacles: [],
+    switches: [],
   },
 ];
 
@@ -123,6 +163,15 @@ const gameState = {
   removalParticles: [],
   restorationProgress: 0,
   levelCompleted: false,
+
+  // Phase 5: Environmental switches & feedback message
+  switches: [],
+  hoveredSwitchId: null,
+  switchMessage: {
+    text: "",
+    timer: 0,
+    isActive: false,
+  },
 };
 
 // ---------------------------------------------------------
@@ -150,6 +199,50 @@ function buildLevelObstacles(level) {
   });
 }
 
+function buildLevelSwitches(level) {
+  const levelSwitches = level.switches || [];
+  return levelSwitches.map((sw) => ({
+    ...sw,
+    isActive: false,
+    activationStatus: "inactive", // "inactive" | "activating" | "active" | "deactivating"
+    animProgress: 0, // 0 = inactive, 1 = active
+    isAnimating: false,
+  }));
+}
+
+function getSwitchBySection(sectionName) {
+  return gameState.switches.find((sw) => sw.connectedSection === sectionName) || null;
+}
+
+function showSwitchMessage(text, isActive) {
+  gameState.switchMessage.text = text;
+  gameState.switchMessage.timer = 2.4;
+  gameState.switchMessage.isActive = isActive;
+}
+
+function activateSwitch(switchObj) {
+  if (!switchObj || switchObj.isAnimating || switchObj.isActive) return false;
+  switchObj.isActive = true;
+  switchObj.isAnimating = true;
+  switchObj.activationStatus = "activating";
+  showSwitchMessage(switchObj.activeMessage, true);
+  return true;
+}
+
+function deactivateSwitch(switchObj) {
+  if (!switchObj || switchObj.isAnimating || !switchObj.isActive) return false;
+  switchObj.isActive = false;
+  switchObj.isAnimating = true;
+  switchObj.activationStatus = "deactivating";
+  showSwitchMessage(switchObj.inactiveMessage, false);
+  return true;
+}
+
+function toggleSwitch(switchObj) {
+  if (!switchObj || switchObj.isAnimating) return false;
+  return switchObj.isActive ? deactivateSwitch(switchObj) : activateSwitch(switchObj);
+}
+
 function loadLevel(levelIndex) {
   const safeIndex = Math.max(0, Math.min(levelIndex, LEVELS.length - 1));
   const level = LEVELS[safeIndex];
@@ -159,9 +252,12 @@ function loadLevel(levelIndex) {
   gameState.clickRipples = [];
   gameState.removalParticles = [];
   gameState.hoveredObstacleId = null;
+  gameState.hoveredSwitchId = null;
   gameState.restorationProgress = 0;
   gameState.levelCompleted = false;
   gameState.obstacles = buildLevelObstacles(level);
+  gameState.switches = buildLevelSwitches(level);
+  gameState.switchMessage = { text: "", timer: 0, isActive: false };
 
   // Reset Phase 3 water-flow state for the level
   gameState.water.isFlowing = true;
@@ -236,6 +332,7 @@ function updateMouseHover() {
   if (!gameState.mouse.isInside || gameState.levelCompleted) {
     gameState.mouse.hoverTarget = null;
     gameState.hoveredObstacleId = null;
+    gameState.hoveredSwitchId = null;
     return;
   }
 
@@ -247,10 +344,21 @@ function updateMouseHover() {
     if (!obs.removed && isPointInCircle(x, y, obs.x, obs.y, obs.radius + 8)) {
       gameState.mouse.hoverTarget = "obstacle";
       gameState.hoveredObstacleId = obs.id;
+      gameState.hoveredSwitchId = null;
       return;
     }
   }
   gameState.hoveredObstacleId = null;
+
+  // Check environmental switches
+  for (const sw of gameState.switches) {
+    if (isPointInCircle(x, y, sw.x, sw.y, sw.radius + 10)) {
+      gameState.mouse.hoverTarget = "switch";
+      gameState.hoveredSwitchId = sw.id;
+      return;
+    }
+  }
+  gameState.hoveredSwitchId = null;
 
   if (isPointInCircle(x, y, level.source.x, level.source.y, level.source.radius + 14)) {
     gameState.mouse.hoverTarget = "source";
@@ -321,18 +429,31 @@ function setupInputListeners() {
     gameState.mouse.isInside = false;
     gameState.mouse.hoverTarget = null;
     gameState.hoveredObstacleId = null;
+    gameState.hoveredSwitchId = null;
   });
 
   canvas.addEventListener("click", (event) => {
     if (gameState.screen !== "playing" || gameState.levelCompleted) return;
 
     const pos = getCanvasCoordinates(event);
+    let handled = false;
 
-    // Check if the player clicked an active gameplay obstacle
+    // 1. Check if the player clicked an active gameplay obstacle
     for (const obs of gameState.obstacles) {
       if (!obs.removed && isPointInCircle(pos.x, pos.y, obs.x, obs.y, obs.radius + 8)) {
         removeObstacle(obs);
+        handled = true;
         break;
+      }
+    }
+
+    // 2. Check if the player clicked an environmental switch
+    if (!handled) {
+      for (const sw of gameState.switches) {
+        if (isPointInCircle(pos.x, pos.y, sw.x, sw.y, sw.radius + 10)) {
+          toggleSwitch(sw);
+          break;
+        }
       }
     }
 
@@ -453,6 +574,30 @@ function update(dt) {
     if (p.alpha <= 0) {
       gameState.removalParticles.splice(i, 1);
     }
+  }
+
+  // Update Phase 5 switch activation/deactivation animations
+  for (const sw of gameState.switches) {
+    if (!sw.isAnimating) continue;
+    const speed = 2.6;
+    if (sw.isActive) {
+      sw.animProgress = Math.min(1, sw.animProgress + dt * speed);
+      if (sw.animProgress >= 1) {
+        sw.isAnimating = false;
+        sw.activationStatus = "active";
+      }
+    } else {
+      sw.animProgress = Math.max(0, sw.animProgress - dt * speed);
+      if (sw.animProgress <= 0) {
+        sw.isAnimating = false;
+        sw.activationStatus = "inactive";
+      }
+    }
+  }
+
+  // Update switch feedback message timer
+  if (gameState.switchMessage.timer > 0) {
+    gameState.switchMessage.timer = Math.max(0, gameState.switchMessage.timer - dt);
   }
 
   // Advance timer, water-flow progress, and restoration while actively playing
@@ -1326,6 +1471,316 @@ function drawClickRipples() {
   }
 }
 
+// ---------------------------------------------------------
+// PHASE 5: CONNECTED RIVER SECTIONS & ENVIRONMENTAL SWITCHES
+// ---------------------------------------------------------
+function drawConnectedRiverSections() {
+  if (gameState.screen !== "playing") return;
+
+  const channelSwitch = getSwitchBySection("channel");
+  const secondarySwitch = getSwitchBySection("secondary_route");
+  const gateSwitch = getSwitchBySection("river_gate");
+
+  // 1. Small Water Channel (controlled by Wooden Lever)
+  if (channelSwitch) {
+    const p = channelSwitch.animProgress;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Dry earthen channel bed
+    ctx.strokeStyle = "#78350f";
+    ctx.lineWidth = 28;
+    ctx.beginPath();
+    ctx.moveTo(310, 355);
+    ctx.quadraticCurveTo(360, 270, 475, 278);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#d97706";
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.moveTo(310, 355);
+    ctx.quadraticCurveTo(360, 270, 475, 278);
+    ctx.stroke();
+
+    // Flowing blue water when active
+    if (p > 0.02) {
+      ctx.globalAlpha = p;
+      ctx.strokeStyle = "#0ea5e9";
+      ctx.lineWidth = 16;
+      ctx.beginPath();
+      ctx.moveTo(310, 355);
+      ctx.quadraticCurveTo(360, 270, 475, 278);
+      ctx.stroke();
+
+      ctx.setLineDash([10, 14]);
+      ctx.lineDashOffset = -gameState.waterOffset * 0.65;
+      ctx.strokeStyle = "#e0f2fe";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(310, 355);
+      ctx.quadraticCurveTo(360, 270, 475, 278);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  // 2. Secondary Water Route (controlled by Stone Pressure Switch)
+  if (secondarySwitch) {
+    const p = secondarySwitch.animProgress;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    ctx.strokeStyle = "#57534e";
+    ctx.lineWidth = 30;
+    ctx.beginPath();
+    ctx.moveTo(525, 405);
+    ctx.quadraticCurveTo(645, 490, 775, 455);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#a8a29e";
+    ctx.lineWidth = 20;
+    ctx.beginPath();
+    ctx.moveTo(525, 405);
+    ctx.quadraticCurveTo(645, 490, 775, 455);
+    ctx.stroke();
+
+    if (p > 0.02) {
+      ctx.globalAlpha = p;
+      ctx.strokeStyle = "#0284c7";
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(525, 405);
+      ctx.quadraticCurveTo(645, 490, 775, 455);
+      ctx.stroke();
+
+      ctx.setLineDash([12, 16]);
+      ctx.lineDashOffset = -gameState.waterOffset * 0.7;
+      ctx.strokeStyle = "#bae6fd";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(525, 405);
+      ctx.quadraticCurveTo(645, 490, 775, 455);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  // 3. River Gate & Spillway (controlled by Water Gate Switch)
+  if (gateSwitch) {
+    const p = gateSwitch.animProgress;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Spillway channel
+    ctx.strokeStyle = "#78350f";
+    ctx.lineWidth = 30;
+    ctx.beginPath();
+    ctx.moveTo(870, 445);
+    ctx.quadraticCurveTo(935, 385, 1005, 390);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#b45309";
+    ctx.lineWidth = 20;
+    ctx.beginPath();
+    ctx.moveTo(870, 445);
+    ctx.quadraticCurveTo(935, 385, 1005, 390);
+    ctx.stroke();
+
+    if (p > 0.02) {
+      ctx.globalAlpha = p;
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(870, 445);
+      ctx.quadraticCurveTo(935, 385, 1005, 390);
+      ctx.stroke();
+
+      ctx.setLineDash([10, 14]);
+      ctx.lineDashOffset = -gameState.waterOffset * 0.75;
+      ctx.strokeStyle = "#f0f9ff";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(870, 445);
+      ctx.quadraticCurveTo(935, 385, 1005, 390);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Physical sliding river gate at (925, 412)
+    ctx.globalAlpha = 1;
+    ctx.translate(925, 412);
+    ctx.rotate(-0.45);
+    const gateSlide = p * 22;
+
+    // Gate posts
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(-18, -16, 6, 32);
+    ctx.fillRect(12, -16, 6, 32);
+
+    // Gate barrier (slides up/open when active)
+    ctx.fillStyle = p > 0.5 ? "#22c55e" : "#dc2626";
+    ctx.beginPath();
+    ctx.roundRect(-14, -10 - gateSlide, 28, 20, 4);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+function drawSwitches() {
+  if (gameState.screen !== "playing") return;
+
+  for (const sw of gameState.switches) {
+    const isHovered = gameState.hoveredSwitchId === sw.id;
+    const p = sw.animProgress;
+
+    ctx.save();
+    ctx.translate(sw.x, sw.y);
+
+    // Glow / highlight effect when activated or hovered
+    if (sw.isActive || isHovered) {
+      ctx.fillStyle = sw.isActive
+        ? "rgba(74, 222, 128, 0.35)"
+        : "rgba(253, 224, 71, 0.3)";
+      ctx.beginPath();
+      ctx.arc(0, 0, sw.radius + 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Interactive ring
+    ctx.strokeStyle = sw.isActive ? "#4ade80" : isHovered ? "#fde047" : "#e2e8f0";
+    ctx.lineWidth = isHovered ? 3.5 : 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, sw.radius + 3, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (sw.type === "wooden_lever") {
+      // Wooden base platform
+      ctx.fillStyle = "#78350f";
+      ctx.beginPath();
+      ctx.roundRect(-20, 4, 40, 14, 6);
+      ctx.fill();
+
+      // Lever arm tilts smoothly from -0.55 rad (inactive) to +0.55 rad (active)
+      const leverAngle = -0.55 + p * 1.1;
+      ctx.save();
+      ctx.translate(0, 6);
+      ctx.rotate(leverAngle);
+      ctx.strokeStyle = "#b45309";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -24);
+      ctx.stroke();
+
+      // Handle knob: amber when inactive, bright green when active
+      ctx.fillStyle = sw.isActive ? "#4ade80" : "#fbbf24";
+      ctx.beginPath();
+      ctx.arc(0, -26, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (sw.type === "stone_pressure") {
+      // Stone outer rim
+      ctx.fillStyle = "#475569";
+      ctx.beginPath();
+      ctx.roundRect(-22, -16, 44, 34, 10);
+      ctx.fill();
+
+      // Pressure plate depresses slightly when active
+      const pressOffset = p * 5;
+      ctx.fillStyle = sw.isActive ? "#22c55e" : "#94a3b8";
+      ctx.beginPath();
+      ctx.roundRect(-16, -12 + pressOffset, 32, 22, 7);
+      ctx.fill();
+
+      // Center rune dot
+      ctx.fillStyle = sw.isActive ? "#dcfce7" : "#e2e8f0";
+      ctx.beginPath();
+      ctx.arc(0, -1 + pressOffset, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (sw.type === "water_gate") {
+      // Valve housing
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating wheel spokes
+      ctx.save();
+      ctx.rotate(p * Math.PI);
+      ctx.strokeStyle = sw.isActive ? "#38bdf8" : "#f87171";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, 0, Math.PI * 2);
+      ctx.moveTo(-15, 0);
+      ctx.lineTo(15, 0);
+      ctx.moveTo(0, -15);
+      ctx.lineTo(0, 15);
+      ctx.stroke();
+      ctx.restore();
+
+      // Center hub
+      ctx.fillStyle = sw.isActive ? "#e0f2fe" : "#fecaca";
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Small status / hover label
+    if (isHovered) {
+      ctx.fillStyle = "rgba(15, 38, 24, 0.88)";
+      ctx.beginPath();
+      ctx.roundRect(-72, -sw.radius - 32, 144, 22, 11);
+      ctx.fill();
+
+      ctx.fillStyle = sw.isActive ? "#86efac" : "#fde047";
+      ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        `${sw.label} (${sw.isActive ? "ON" : "OFF"})`,
+        0,
+        -sw.radius - 21
+      );
+    }
+
+    ctx.restore();
+  }
+}
+
+function drawSwitchFeedbackMessage() {
+  if (gameState.screen !== "playing" || gameState.switchMessage.timer <= 0) return;
+
+  const alpha = Math.min(1, gameState.switchMessage.timer * 1.5);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  ctx.fillStyle = gameState.switchMessage.isActive
+    ? "rgba(20, 83, 45, 0.9)"
+    : "rgba(120, 53, 15, 0.9)";
+  ctx.strokeStyle = gameState.switchMessage.isActive ? "#4ade80" : "#fbbf24";
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+  ctx.roundRect(GAME_WIDTH / 2 - 250, 74, 500, 36, 18);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#f0fdf4";
+  ctx.font = "bold 14px 'Trebuchet MS', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(gameState.switchMessage.text, GAME_WIDTH / 2, 92);
+
+  ctx.restore();
+}
+
 function drawLevelBanner(level) {
   if (gameState.screen !== "playing") return;
 
@@ -1356,14 +1811,17 @@ function render() {
   drawClouds();
   drawMountains();
   drawRollingHillsAndGround();
+  drawConnectedRiverSections();
   drawRiverPath(level);
   drawObstacles();
   drawRemovalParticles();
   drawForestAndRocks();
+  drawSwitches();
   drawRiverSource(level);
   drawDryEcosystem(level);
   drawButterflies();
   drawClickRipples();
+  drawSwitchFeedbackMessage();
   drawLevelBanner(level);
 }
 
