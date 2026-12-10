@@ -141,6 +141,29 @@ const LEVELS = [
       { type: "flat", startT: 0.55, endT: 0.80 },
       { type: "low", startT: 0.80, endT: 1.0 },
     ],
+    // Phase 11: Ecosystem targets along river sections
+    ecosystemTargets: [
+      {
+        id: "eco-1-pond",
+        name: "Meadow Pond",
+        type: "dry_pond",
+        x: 495,
+        y: 278,
+        radius: 34,
+        points: 100,
+        triggerSection: "channel",
+      },
+      {
+        id: "eco-1-grove",
+        name: "Wildflower Grove",
+        type: "flower_grove",
+        x: 785,
+        y: 452,
+        radius: 34,
+        points: 100,
+        triggerSection: "secondary_route",
+      },
+    ],
   },
   {
     id: 2,
@@ -235,6 +258,28 @@ const LEVELS = [
       { type: "slope", startT: 0.22, endT: 0.58 },
       { type: "flat", startT: 0.58, endT: 0.82 },
       { type: "low", startT: 0.82, endT: 1.0 },
+    ],
+    ecosystemTargets: [
+      {
+        id: "eco-2-moss",
+        name: "Mossy Sanctuary",
+        type: "forest_patch",
+        x: 550,
+        y: 295,
+        radius: 34,
+        points: 120,
+        triggerSection: "mossy_channel",
+      },
+      {
+        id: "eco-2-pool",
+        name: "Canyon Oasis",
+        type: "dry_pond",
+        x: 745,
+        y: 455,
+        radius: 34,
+        points: 120,
+        triggerSection: "canyon_bypass",
+      },
     ],
   },
   {
@@ -355,6 +400,30 @@ const LEVELS = [
       { type: "slope", branchId: "north", startT: 0.55, endT: 1.0 },
       { type: "slope", branchId: "south", startT: 0.05, endT: 0.65 },
       { type: "low", branchId: "south", startT: 0.65, endT: 1.0 },
+    ],
+    ecosystemTargets: [
+      {
+        id: "eco-3-north",
+        name: "Highland Pines",
+        type: "forest_patch",
+        x: 845,
+        y: 215,
+        radius: 34,
+        points: 140,
+        triggerBranch: "north",
+        triggerT: 0.78,
+      },
+      {
+        id: "eco-3-south",
+        name: "Canyon Wetlands",
+        type: "dry_pond",
+        x: 855,
+        y: 555,
+        radius: 34,
+        points: 140,
+        triggerBranch: "south",
+        triggerT: 0.78,
+      },
     ],
   },
   {
@@ -512,6 +581,9 @@ const gameState = {
     forkReachedNotified: false,
     hoveredBranchId: null,
   },
+
+  // Phase 11: Ecosystem targets
+  ecosystemTargets: [],
 };
 
 // ---------------------------------------------------------
@@ -546,6 +618,52 @@ function buildLevelObstacles(level) {
   });
 }
 
+function buildLevelEcosystemTargets(level) {
+  const targets = level.ecosystemTargets || [];
+  return targets.map((t) => ({
+    ...t,
+    isRestored: false,
+    restoreProgress: 0,
+    scored: false,
+  }));
+}
+
+function updateEcosystemTargets(dt) {
+  for (const target of gameState.ecosystemTargets) {
+    if (!target.isRestored) {
+      let shouldRestore = false;
+
+      if (target.triggerSection) {
+        const sw = getSwitchBySection(target.triggerSection);
+        if (sw && sw.animProgress >= 0.75) {
+          shouldRestore = true;
+        }
+      } else if (target.triggerBranch) {
+        const prog = gameState.branching.branchProgress[target.triggerBranch] || 0;
+        if (prog >= (target.triggerT || 0.75)) {
+          shouldRestore = true;
+        }
+      } else if (gameState.water.flowProgress >= (target.triggerT || 0.75)) {
+        shouldRestore = true;
+      }
+
+      if (shouldRestore) {
+        target.isRestored = true;
+        if (!target.scored) {
+          target.scored = true;
+          gameState.score += target.points || 100;
+          updateHUD();
+          spawnFloatingText(target.x, target.y, `+${target.points || 100} 🌱`, "#86efac");
+          showSwitchMessage(`Ecosystem Restored: ${target.name}! (+${target.points || 100})`, true);
+        }
+      }
+    }
+
+    if (target.isRestored && target.restoreProgress < 1) {
+      target.restoreProgress = Math.min(1, target.restoreProgress + dt * 1.4);
+    }
+  }
+}
 function buildLevelSwitches(level) {
   const levelSwitches = level.switches || [];
   return levelSwitches.map((sw) => ({
@@ -781,6 +899,7 @@ function loadLevel(levelIndex) {
   gameState.levelCompleted = false;
   gameState.obstacles = buildLevelObstacles(level);
   gameState.switches = buildLevelSwitches(level);
+  gameState.ecosystemTargets = buildLevelEcosystemTargets(level);
   gameState.switchMessage = { text: "", timer: 0, isActive: false };
   gameState.floatingTexts = [];
 
@@ -1484,6 +1603,9 @@ function update(dt) {
         }
       }
     }
+
+    // Phase 11: Update secondary ecosystem targets
+    updateEcosystemTargets(dt);
 
     // Animate ecosystem restoration once water reaches the destination
     if (gameState.water.isDestinationActivated && !gameState.levelCompleted) {
@@ -2473,6 +2595,84 @@ function drawRemovalParticles() {
   }
 }
 
+function drawEcosystemTargets() {
+  if (gameState.screen !== "playing") return;
+
+  for (const target of gameState.ecosystemTargets) {
+    const { x, y, radius, isRestored, restoreProgress } = target;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Outer status ring
+    ctx.strokeStyle = isRestored ? "#4ade80" : "rgba(251, 191, 36, 0.7)";
+    ctx.lineWidth = isRestored ? 3 : 2;
+    ctx.setLineDash(isRestored ? [] : [5, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (!isRestored) {
+      // Dry / parched target appearance
+      ctx.fillStyle = "#92400e";
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#451a03";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-14, -6);
+      ctx.lineTo(0, 4);
+      ctx.lineTo(14, -8);
+      ctx.stroke();
+    } else {
+      // Restored lush appearance based on target type
+      const p = Math.max(0.2, restoreProgress);
+      if (target.type === "dry_pond") {
+        ctx.fillStyle = "#16a34a";
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#0ea5e9";
+        ctx.beginPath();
+        ctx.arc(0, 0, (radius - 7) * p, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "#16a34a";
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#4ade80";
+        ctx.beginPath();
+        ctx.arc(0, 0, (radius - 8) * p, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Small blooms inside restored patch
+        drawFlowerCluster(-10, -4, "#f472b6");
+        drawFlowerCluster(10, 4, "#fde047");
+      }
+    }
+
+    // Small target name label
+    ctx.fillStyle = "rgba(15, 38, 24, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(-54, radius + 8, 108, 18, 9);
+    ctx.fill();
+
+    ctx.fillStyle = isRestored ? "#86efac" : "#fde68a";
+    ctx.font = "bold 10px 'Trebuchet MS', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(isRestored ? `${target.name} ✓` : `${target.name} (DRY)`, 0, radius + 17);
+
+    ctx.restore();
+  }
+}
+
 function drawDryEcosystem(level) {
   const { x, y, radius } = level.destination;
   const isHovered = gameState.mouse.hoverTarget === "destination";
@@ -3180,6 +3380,7 @@ function render() {
   drawForestAndRocks();
   drawSwitches();
   drawRiverSource(level);
+  drawEcosystemTargets();
   drawDryEcosystem(level);
   drawButterflies();
   drawClickRipples();
