@@ -45,6 +45,50 @@ const TERRAIN_TYPES = {
   },
 };
 
+// Phase 14: Environmental & seasonal conditions
+const WEATHER_CONDITIONS = {
+  clear: {
+    id: "clear",
+    label: "Spring Breeze",
+    icon: "🌤️",
+    flowMultiplier: 1.0,
+    drainMultiplier: 1.0,
+    effectNote: "Steady Flow",
+    badgeColor: "#86efac",
+    message: "Weather Shift: Spring Breeze 🌤️ — Steady river flow.",
+  },
+  rainfall: {
+    id: "rainfall",
+    label: "Heavy Rainfall",
+    icon: "🌧️",
+    flowMultiplier: 1.35,
+    drainMultiplier: -0.65, // Negative drain = gentle Water Reserve refill!
+    effectNote: "+Water & 1.35x Flow",
+    badgeColor: "#38bdf8",
+    message: "Weather Shift: Heavy Rainfall 🌧️ — Water Reserve refilling!",
+  },
+  dry_weather: {
+    id: "dry_weather",
+    label: "Dry Heatwave",
+    icon: "☀️",
+    flowMultiplier: 0.85,
+    drainMultiplier: 1.55,
+    effectNote: "High Evaporation",
+    badgeColor: "#fbbf24",
+    message: "Weather Shift: Dry Heatwave ☀️ — Higher water evaporation!",
+  },
+  high_water: {
+    id: "high_water",
+    label: "High Water Surge",
+    icon: "🌊",
+    flowMultiplier: 1.5,
+    drainMultiplier: 0.9,
+    effectNote: "1.5x Surge Flow",
+    badgeColor: "#7dd3fc",
+    message: "Weather Shift: High Water Surge 🌊 — Strong river current!",
+  },
+};
+
 // Prepared structure for 5 levels (to be expanded in future phases)
 const LEVELS = [
   {
@@ -769,6 +813,14 @@ const gameState = {
 
   // Phase 11: Ecosystem targets
   ecosystemTargets: [],
+
+  // Phase 14: Active environmental condition
+  environment: {
+    conditionId: "clear",
+    cycleTimer: 0,
+    cycleDuration: 12, // seconds per weather phase
+    cycleIndex: 0,
+  },
 };
 
 // ---------------------------------------------------------
@@ -974,11 +1026,17 @@ function drainWaterReserve(dt) {
 
   // Extra slight draw if bonus channels/gates are active
   const activeSwitches = gameState.switches.filter((sw) => sw.isActive).length;
-  const drainRate = r.waterDrainPerSecond + activeSwitches * 0.4;
-  const delta = drainRate * dt;
+  const baseDrain = r.waterDrainPerSecond + activeSwitches * 0.4;
+  const weather = getCurrentWeather();
+  const delta = baseDrain * weather.drainMultiplier * dt;
 
-  r.waterReserve = Math.max(0, r.waterReserve - delta);
-  r.waterUsed += delta;
+  if (delta < 0) {
+    // Rainfall gently refills Water Reserve (capped at maxWaterReserve)
+    r.waterReserve = Math.min(r.maxWaterReserve, r.waterReserve - delta);
+  } else {
+    r.waterReserve = Math.max(0, r.waterReserve - delta);
+    r.waterUsed += delta;
+  }
 
   if (!r.lowWaterWarned && r.waterReserve <= r.maxWaterReserve * 0.25 && r.waterReserve > 0) {
     r.lowWaterWarned = true;
@@ -1124,6 +1182,15 @@ function loadLevel(levelIndex) {
     hoveredBranchId: null,
   };
 
+  // Reset Phase 14 environmental condition
+  const cycle = getLevelWeatherCycle(level);
+  gameState.environment = {
+    conditionId: cycle[0],
+    cycleTimer: 0,
+    cycleDuration: 12,
+    cycleIndex: 0,
+  };
+
   completionScreen.classList.add("hidden");
   continueNote.classList.add("hidden");
   updateHUD();
@@ -1164,6 +1231,15 @@ function openLevelIntro(levelIndex) {
 
   startLevelBtn.textContent = `▶ Start Level ${level.id}`;
   startLevelBtn.dataset.levelIndex = String(levelIndex);
+
+  // Reset Phase 14 environmental condition
+  const cycle = getLevelWeatherCycle(level);
+  gameState.environment = {
+    conditionId: cycle[0],
+    cycleTimer: 0,
+    cycleDuration: 12,
+    cycleIndex: 0,
+  };
 
   completionScreen.classList.add("hidden");
   levelSelectScreen.classList.add("hidden");
@@ -1214,6 +1290,15 @@ function renderLevelSelectGrid() {
 
 function openLevelSelect() {
   renderLevelSelectGrid();
+  // Reset Phase 14 environmental condition
+  const cycle = getLevelWeatherCycle(level);
+  gameState.environment = {
+    conditionId: cycle[0],
+    cycleTimer: 0,
+    cycleDuration: 12,
+    cycleIndex: 0,
+  };
+
   completionScreen.classList.add("hidden");
   levelIntroScreen.classList.add("hidden");
   levelSelectScreen.classList.remove("hidden");
@@ -1673,6 +1758,42 @@ function isBranchBlocked(branchId) {
 }
 
 // ---------------------------------------------------------
+// PHASE 14: ENVIRONMENTAL CHALLENGE HELPERS
+// ---------------------------------------------------------
+function getLevelWeatherCycle(level) {
+  if (level.id === 1) return ["clear", "rainfall", "clear"];
+  if (level.id === 2) return ["clear", "dry_weather", "rainfall", "clear"];
+  return ["rainfall", "dry_weather", "high_water", "clear"];
+}
+
+function getCurrentWeather() {
+  return WEATHER_CONDITIONS[gameState.environment.conditionId] || WEATHER_CONDITIONS.clear;
+}
+
+function getEnvironmentFlowMultiplier() {
+  return getCurrentWeather().flowMultiplier;
+}
+
+function updateEnvironmentCondition(dt) {
+  if (gameState.screen !== "playing" || gameState.levelCompleted) return;
+
+  const env = gameState.environment;
+  const cycle = getLevelWeatherCycle(getCurrentLevel());
+  env.cycleTimer += dt;
+
+  if (env.cycleTimer >= env.cycleDuration) {
+    env.cycleTimer = 0;
+    env.cycleIndex = (env.cycleIndex + 1) % cycle.length;
+    const nextId = cycle[env.cycleIndex];
+    if (nextId !== env.conditionId) {
+      env.conditionId = nextId;
+      const weather = getCurrentWeather();
+      showSwitchMessage(weather.message, nextId !== "dry_weather");
+    }
+  }
+}
+
+// ---------------------------------------------------------
 // PHASE 10: TERRAIN & WATER-DIRECTION HELPERS
 // ---------------------------------------------------------
 function getTerrainAtProgress(level, progress, branchId = null) {
@@ -1729,7 +1850,7 @@ function updateBranchingWater(dt) {
   if (current < maxAllowed) {
     b.branchProgress[selectedId] = Math.min(
       maxAllowed,
-      current + dt * gameState.water.flowSpeed * terrainMult
+      current + dt * gameState.water.flowSpeed * terrainMult * getEnvironmentFlowMultiplier()
     );
   }
 
@@ -1833,8 +1954,10 @@ function update(dt) {
     }
   }
 
-  // Advance timer, water-flow progress, and restoration while actively playing
+  // Advance timer, weather, water-flow progress, and restoration while actively playing
   if (gameState.screen === "playing") {
+    updateEnvironmentCondition(dt);
+
     if (!gameState.levelCompleted) {
       gameState.elapsedTime += dt;
       hudTimer.textContent = formatTime(gameState.elapsedTime);
@@ -1852,7 +1975,8 @@ function update(dt) {
           if (gameState.water.flowProgress < maxProgress) {
             gameState.water.flowProgress = Math.min(
               maxProgress,
-              gameState.water.flowProgress + dt * gameState.water.flowSpeed * terrainMult
+              gameState.water.flowProgress +
+                dt * gameState.water.flowSpeed * terrainMult * getEnvironmentFlowMultiplier()
             );
           }
           checkDestinationReached();
@@ -3015,6 +3139,68 @@ function drawEcosystemTargets() {
   }
 }
 
+function drawEnvironmentalEffects() {
+  if (gameState.screen !== "playing") return;
+
+  const weather = getCurrentWeather();
+  ctx.save();
+
+  if (weather.id === "rainfall") {
+    // Cool rainy atmosphere tint
+    ctx.fillStyle = "rgba(14, 116, 144, 0.12)";
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    // Lightweight diagonal rain streaks (32 lines, zero particle allocations)
+    ctx.strokeStyle = "rgba(224, 242, 254, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    for (let i = 0; i < 32; i++) {
+      const rx = ((i * 83 + gameState.ambientTime * 210) % (GAME_WIDTH + 80)) - 40;
+      const ry = ((i * 59 + gameState.ambientTime * 520) % (GAME_HEIGHT + 60)) - 30;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 10, ry + 22);
+      ctx.stroke();
+    }
+  } else if (weather.id === "dry_weather") {
+    // Warm dry heatwave tint
+    ctx.fillStyle = "rgba(245, 158, 11, 0.12)";
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+  } else if (weather.id === "high_water") {
+    // Cool surge mist
+    ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+  }
+
+  ctx.restore();
+}
+
+function drawWeatherBadge() {
+  if (gameState.screen !== "playing") return;
+
+  const weather = getCurrentWeather();
+  const text = `${weather.icon} ${weather.label} • ${weather.effectNote}`;
+  const boxW = Math.max(230, text.length * 7.2 + 24);
+  const x = 16;
+  const y = 94;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(15, 38, 24, 0.84)";
+  ctx.strokeStyle = weather.badgeColor;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, boxW, 28, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + 12, y + 14);
+  ctx.restore();
+}
+
 function drawRestorationChecklist() {
   if (gameState.screen !== "playing" || gameState.ecosystemTargets.length === 0) return;
 
@@ -3774,9 +3960,11 @@ function render() {
   drawEcosystemTargets();
   drawDryEcosystem(level);
   drawButterflies();
+  drawEnvironmentalEffects();
   drawClickRipples();
   drawFloatingTexts();
   drawSwitchFeedbackMessage();
+  drawWeatherBadge();
   drawRestorationChecklist();
   drawLevelBanner(level);
 }
