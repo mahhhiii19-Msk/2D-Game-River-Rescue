@@ -667,11 +667,183 @@ const LEVELS = [
   {
     id: 5,
     name: "Heart of the Valley",
-    source: { x: 150, y: 400, radius: 58 },
-    destination: { x: 1125, y: 420, radius: 74 },
-    obstacles: [],
-    switches: [],
-    resources: { energy: 35, tools: 3, waterReserve: 80 },
+    theme: "gorge",
+    hasBranches: true,
+    requireAllTargets: true,
+    source: { x: 145, y: 400, radius: 58 },
+    fork: { x: 425, y: 400 },
+    destination: { x: 1120, y: 410, radius: 74 },
+    branches: [
+      {
+        id: "north",
+        name: "North Heartland",
+        labelPos: { x: 705, y: 205 },
+        curve: {
+          p0: { x: 425, y: 400 },
+          p1: { x: 560, y: 205 },
+          p2: { x: 865, y: 215 },
+          p3: { x: 1070, y: 410 },
+        },
+      },
+      {
+        id: "south",
+        name: "South Springway",
+        labelPos: { x: 705, y: 585 },
+        curve: {
+          p0: { x: 425, y: 400 },
+          p1: { x: 560, y: 575 },
+          p2: { x: 870, y: 565 },
+          p3: { x: 1070, y: 410 },
+        },
+      },
+    ],
+    obstacles: [
+      {
+        id: "obs-5-trunk",
+        type: "boulder_cluster",
+        label: "Heavy Barrier",
+        isTrunk: true,
+        t: 0.55,
+        radius: 37,
+        points: 200,
+        toolCost: 2,
+        requiresSwitchActive: null,
+        unlocksHint: "Fork unlocked! Plan your Tools & Energy carefully.",
+      },
+      {
+        id: "obs-5-n1",
+        type: "log",
+        label: "Ancient Timber",
+        branchId: "north",
+        t: 0.28,
+        radius: 35,
+        points: 150,
+        toolCost: 1,
+        requiresSwitchActive: null,
+        unlocksHint: "Heart Sluice Switch unlocked!",
+      },
+      {
+        id: "obs-5-n2",
+        type: "beaver_dam",
+        label: "Grand Beaver Dam",
+        branchId: "north",
+        t: 0.72,
+        radius: 37,
+        points: 220,
+        toolCost: 1,
+        requiresSwitchActive: "sw-5-north",
+        unlockMessage: "Locked! Activate Heart Sluice Switch first.",
+      },
+      {
+        id: "obs-5-s1",
+        type: "rock",
+        label: "Valley Stone",
+        branchId: "south",
+        t: 0.34,
+        radius: 34,
+        points: 150,
+        toolCost: 1,
+        requiresSwitchActive: null,
+        unlocksHint: "Spring Refill Valve unlocked!",
+      },
+    ],
+    switches: [
+      {
+        id: "sw-5-north",
+        type: "water_gate",
+        label: "Heart Sluice",
+        x: 740,
+        y: 285,
+        radius: 27,
+        energyCost: 20,
+        connectedSection: "north_sluice",
+        requiresObstacleCleared: "obs-5-n1",
+        lockMessage: "Locked! Clear Ancient Timber first.",
+        activeMessage: "Heart Sluice Opened! Grand Beaver Dam is now accessible!",
+        inactiveMessage: "Heart Sluice Closed.",
+      },
+      {
+        id: "sw-5-south",
+        type: "stone_pressure",
+        label: "Spring Refill Valve",
+        x: 740,
+        y: 495,
+        radius: 27,
+        energyCost: 15,
+        waterBoost: 25,
+        connectedSection: "south_gate",
+        requiresObstacleCleared: "obs-5-s1",
+        lockMessage: "Locked! Clear Valley Stone first.",
+        activeMessage: "Spring Valve Activated! +25% Water Reserve added!",
+        inactiveMessage: "Spring Valve Closed.",
+      },
+      {
+        id: "sw-5-decoy",
+        type: "wooden_lever",
+        label: "Side Channel Lever",
+        x: 335,
+        y: 280,
+        radius: 26,
+        energyCost: 25,
+        connectedSection: "channel",
+        requiresObstacleCleared: null,
+        activeMessage: "Side Channel Opened! (Careful with your Energy!)",
+        inactiveMessage: "Side Channel Closed.",
+      },
+    ],
+    resources: { energy: 55, tools: 5, waterReserve: 90 },
+    terrainZones: [
+      { type: "elevated", branchId: "north", startT: 0.15, endT: 0.55 },
+      { type: "slope", branchId: "north", startT: 0.55, endT: 1.0 },
+      { type: "slope", branchId: "south", startT: 0.10, endT: 0.60 },
+      { type: "low", branchId: "south", startT: 0.60, endT: 1.0 },
+    ],
+    ecosystemTargets: [
+      {
+        id: "eco-5-forest",
+        name: "Heartland Forest",
+        type: "forest_patch",
+        x: 745,
+        y: 200,
+        radius: 31,
+        points: 160,
+        triggerBranch: "north",
+        triggerT: 0.50,
+      },
+      {
+        id: "eco-5-agri",
+        name: "Valley Farmland",
+        type: "agriculture",
+        x: 935,
+        y: 255,
+        radius: 31,
+        points: 160,
+        triggerBranch: "north",
+        triggerT: 0.86,
+      },
+      {
+        id: "eco-5-fish",
+        name: "Trout Habitat",
+        type: "fish_habitat",
+        x: 745,
+        y: 565,
+        radius: 31,
+        points: 160,
+        triggerBranch: "south",
+        triggerT: 0.55,
+      },
+      {
+        id: "eco-5-wetland",
+        name: "Heartland Wetland",
+        type: "wetland",
+        x: 935,
+        y: 520,
+        radius: 31,
+        points: 160,
+        triggerBranch: "south",
+        triggerT: 0.86,
+      },
+    ],
   },
 ];
 
@@ -1125,6 +1297,16 @@ function activateSwitch(switchObj) {
   }
 
   consumeEnergy(energyCost, switchObj.x, switchObj.y);
+
+  // Phase 15: Optional one-time Water Reserve boost from refill valve switches
+  if (switchObj.waterBoost && !switchObj.waterBoostApplied) {
+    switchObj.waterBoostApplied = true;
+    const r = gameState.resources;
+    r.waterReserve = Math.min(r.maxWaterReserve, r.waterReserve + switchObj.waterBoost);
+    updateResourceHUD();
+    spawnFloatingText(switchObj.x, switchObj.y - 22, `+${switchObj.waterBoost}% 💧`, "#38bdf8");
+  }
+
   switchObj.isActive = true;
   switchObj.isAnimating = true;
   switchObj.activationStatus = "activating";
@@ -1221,7 +1403,9 @@ function openLevelIntro(levelIndex) {
         ? "Use both North Ridge and South Canyon branches to restore all 4 ecosystem targets: Forest, Farmland, Fish Habitat, and Wetland!"
         : level.id === 4
           ? "Clear the Twin Boulders blocking both branches, then navigate multi-obstacle timber & beaver dam challenges!"
-          : "Clear the obstacles and guide the flowing river back to the dry ecosystem.";
+          : level.id === 5
+            ? "Balance Energy, Tools, and Water Reserve carefully across both branches to restore the Heart of the Valley!"
+            : "Clear the obstacles and guide the flowing river back to the dry ecosystem.";
 
   introResources.innerHTML = `
     <span class="intro-res-chip">⚡ ${res.energy} Energy</span>
@@ -1251,7 +1435,7 @@ function renderLevelSelectGrid() {
   levelSelectGrid.innerHTML = "";
 
   LEVELS.forEach((lvl, idx) => {
-    const isImplemented = lvl.id <= 4;
+    const isImplemented = lvl.id <= 5;
     const isUnlocked = isImplemented && lvl.id <= gameState.unlockedLevel;
     const isCompleted = Boolean(gameState.completedLevels[lvl.id]);
 
@@ -1376,6 +1560,7 @@ function completeLevel() {
     completionRestartBtn.textContent = "↻ Replay Level 3";
     victoryLevelsBtn.classList.remove("hidden");
   } else if (level.id === 4) {
+    gameState.unlockedLevel = Math.max(gameState.unlockedLevel, 5);
     const clearedCount = gameState.obstacles.filter((o) => o.removed).length;
     const restoredNames = gameState.ecosystemTargets
       .filter((t) => t.isRestored)
@@ -1396,6 +1581,28 @@ function completeLevel() {
     continueNote.classList.add("hidden");
     continueBtn.classList.remove("hidden");
     completionRestartBtn.textContent = "↻ Replay Level 4";
+    victoryLevelsBtn.classList.remove("hidden");
+  } else if (level.id === 5) {
+    const clearedCount = gameState.obstacles.filter((o) => o.removed).length;
+    const restoredNames = gameState.ecosystemTargets
+      .filter((t) => t.isRestored)
+      .map((t) => `✓ ${t.name}`)
+      .join(" • ");
+    const r = gameState.resources;
+    const waterPct = r.maxWaterReserve > 0 ? Math.ceil((r.waterReserve / r.maxWaterReserve) * 100) : 0;
+
+    completionBadge.textContent = "Heart of the Valley Saved!";
+    completionTitle.textContent = "LEVEL 5 COMPLETED";
+    completionSubtitle.textContent =
+      "You mastered every resource-management puzzle and restored the entire river valley!";
+    victorySummary.innerHTML = `
+      <div><strong>Restored Targets:</strong> ${restoredNames}</div>
+      <div><strong>Remaining Resources:</strong> ${clearedCount}/${gameState.obstacles.length} Obstacles Cleared • ⚡ ${Math.ceil(r.energy)}/${r.maxEnergy} Energy • 🔧 ${r.tools}/${r.maxTools} Tools • 💧 ${waterPct}% Water</div>
+    `;
+    victorySummary.classList.remove("hidden");
+    continueNote.classList.add("hidden");
+    continueBtn.classList.add("hidden");
+    completionRestartBtn.textContent = "↻ Replay Level 5";
     victoryLevelsBtn.classList.remove("hidden");
   }
 
@@ -1575,6 +1782,8 @@ function setupInputListeners() {
       openLevelIntro(2);
     } else if (current.id === 3 && gameState.unlockedLevel >= 4) {
       openLevelIntro(3);
+    } else if (current.id === 4 && gameState.unlockedLevel >= 5) {
+      openLevelIntro(4);
     } else {
       continueNote.classList.remove("hidden");
     }
