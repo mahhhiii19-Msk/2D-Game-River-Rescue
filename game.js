@@ -372,7 +372,7 @@ const LEVELS = [
         x: 745,
         y: 285,
         radius: 27,
-        energyCost: 25,
+        energyCost: 20,
         connectedSection: "north_sluice",
         requiresObstacleCleared: "obs-3-n1",
         lockMessage: "Locked! Clear the North Boulder first.",
@@ -394,7 +394,8 @@ const LEVELS = [
         inactiveMessage: "South Gate Closed.",
       },
     ],
-    resources: { energy: 45, tools: 3, waterReserve: 90 },
+    resources: { energy: 45, tools: 4, waterReserve: 100 },
+    requireAllTargets: true,
     terrainZones: [
       { type: "elevated", branchId: "north", startT: 0.15, endT: 0.55 },
       { type: "slope", branchId: "north", startT: 0.55, endT: 1.0 },
@@ -403,26 +404,48 @@ const LEVELS = [
     ],
     ecosystemTargets: [
       {
-        id: "eco-3-north",
-        name: "Highland Pines",
+        id: "eco-3-forest",
+        name: "Forest Vegetation",
         type: "forest_patch",
-        x: 845,
-        y: 215,
-        radius: 34,
+        x: 740,
+        y: 205,
+        radius: 32,
         points: 140,
         triggerBranch: "north",
-        triggerT: 0.78,
+        triggerT: 0.52,
       },
       {
-        id: "eco-3-south",
-        name: "Canyon Wetlands",
-        type: "dry_pond",
-        x: 855,
-        y: 555,
-        radius: 34,
+        id: "eco-3-agri",
+        name: "Agricultural Land",
+        type: "agriculture",
+        x: 935,
+        y: 250,
+        radius: 32,
+        points: 140,
+        triggerBranch: "north",
+        triggerT: 0.86,
+      },
+      {
+        id: "eco-3-fish",
+        name: "Fish Habitat",
+        type: "fish_habitat",
+        x: 740,
+        y: 565,
+        radius: 32,
         points: 140,
         triggerBranch: "south",
-        triggerT: 0.78,
+        triggerT: 0.52,
+      },
+      {
+        id: "eco-3-wetland",
+        name: "Wetland Area",
+        type: "wetland",
+        x: 940,
+        y: 505,
+        radius: 32,
+        points: 140,
+        triggerBranch: "south",
+        triggerT: 0.86,
       },
     ],
   },
@@ -616,6 +639,12 @@ function buildLevelObstacles(level) {
       scored: false,
     };
   });
+}
+
+function areRequiredTargetsRestored() {
+  const level = getCurrentLevel();
+  if (!level.requireAllTargets) return true;
+  return gameState.ecosystemTargets.every((t) => t.isRestored);
 }
 
 function buildLevelEcosystemTargets(level) {
@@ -948,7 +977,7 @@ function openLevelIntro(levelIndex) {
     level.id === 2
       ? "Clear the Mossy Bend obstacles and activate the right switches without wasting Energy!"
       : level.id === 3
-        ? "Choose between the North Ridge and South Canyon river branches, clear the route, and restore Boulder Gorge!"
+        ? "Use both North Ridge and South Canyon branches to restore all 4 ecosystem targets: Forest, Farmland, Fish Habitat, and Wetland!"
         : "Clear the obstacles and guide the flowing river back to the dry ecosystem.";
 
   introResources.innerHTML = `
@@ -1064,21 +1093,24 @@ function completeLevel() {
     victoryLevelsBtn.classList.remove("hidden");
   } else if (level.id === 3) {
     const clearedCount = gameState.obstacles.filter((o) => o.removed).length;
-    const activeSwitches = gameState.switches.filter((s) => s.isActive).length;
+    const restoredNames = gameState.ecosystemTargets
+      .filter((t) => t.isRestored)
+      .map((t) => `✓ ${t.name}`)
+      .join(" • ");
     const r = gameState.resources;
     const waterPct = r.maxWaterReserve > 0 ? Math.ceil((r.waterReserve / r.maxWaterReserve) * 100) : 0;
-    const chosenBranch = level.branches.find((b) => b.id === gameState.branching.selectedBranchId);
 
     completionBadge.textContent = "Boulder Gorge Restored!";
-    completionTitle.textContent = "LEVEL 3 VICTORY!";
-    completionSubtitle.textContent = `Water flowed through the ${chosenBranch ? chosenBranch.name : "selected"} branch to restore the gorge!`;
+    completionTitle.textContent = "LEVEL 3 COMPLETED";
+    completionSubtitle.textContent =
+      "All 4 Boulder Gorge ecosystem targets have been restored!";
     victorySummary.innerHTML = `
-      <div><strong>Route Restored:</strong> ${chosenBranch ? chosenBranch.name : "Selected Branch"} • ${clearedCount} Obstacles Cleared • ${activeSwitches} Switches Active</div>
-      <div><strong>Remaining Resources:</strong> ⚡ ${Math.ceil(r.energy)}/${r.maxEnergy} Energy • 🔧 ${r.tools}/${r.maxTools} Tools • 💧 ${waterPct}% Water</div>
+      <div><strong>Restored Targets:</strong> ${restoredNames}</div>
+      <div><strong>Progress:</strong> ${clearedCount}/${gameState.obstacles.length} Obstacles Cleared • ⚡ ${Math.ceil(r.energy)}/${r.maxEnergy} Energy • 🔧 ${r.tools}/${r.maxTools} Tools • 💧 ${waterPct}% Water</div>
     `;
     victorySummary.classList.remove("hidden");
     continueNote.classList.add("hidden");
-    continueBtn.classList.add("hidden");
+    continueBtn.classList.remove("hidden");
     completionRestartBtn.textContent = "↻ Replay Level 3";
     victoryLevelsBtn.classList.remove("hidden");
   }
@@ -1489,8 +1521,17 @@ function updateBranchingWater(dt) {
   // 3. Check if selected branch reached the Dry Ecosystem
   if (b.branchProgress[selectedId] >= 1) {
     b.branchProgress[selectedId] = 1;
-    gameState.water.hasReachedDestination = true;
     gameState.water.isDestinationActivated = true;
+
+    if (areRequiredTargetsRestored()) {
+      gameState.water.hasReachedDestination = true;
+    } else if (!b.switchHintShown) {
+      b.switchHintShown = true;
+      showSwitchMessage(
+        "Destination reached! Switch branches at the Fork to restore the remaining targets.",
+        true
+      );
+    }
   }
 }
 
@@ -1610,7 +1651,8 @@ function update(dt) {
     // Animate ecosystem restoration once water reaches the destination
     if (gameState.water.isDestinationActivated && !gameState.levelCompleted) {
       gameState.restorationProgress = Math.min(1, gameState.restorationProgress + dt * 0.9);
-      if (gameState.restorationProgress >= 1) {
+      if (gameState.restorationProgress >= 1 && areRequiredTargetsRestored()) {
+        gameState.water.hasReachedDestination = true;
         completeLevel();
       }
     }
@@ -2630,16 +2672,59 @@ function drawEcosystemTargets() {
     } else {
       // Restored lush appearance based on target type
       const p = Math.max(0.2, restoreProgress);
-      if (target.type === "dry_pond") {
+      if (target.type === "dry_pond" || target.type === "wetland") {
         ctx.fillStyle = "#16a34a";
         ctx.beginPath();
         ctx.arc(0, 0, radius, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = "#0ea5e9";
+        ctx.fillStyle = target.type === "wetland" ? "#0284c7" : "#0ea5e9";
         ctx.beginPath();
         ctx.arc(0, 0, (radius - 7) * p, 0, Math.PI * 2);
         ctx.fill();
+
+        if (target.type === "wetland") {
+          drawGrassTuft(-14, 6, "#15803d");
+          drawGrassTuft(14, 4, "#15803d");
+        }
+      } else if (target.type === "fish_habitat") {
+        ctx.fillStyle = "#0369a1";
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#38bdf8";
+        ctx.beginPath();
+        ctx.arc(0, 0, (radius - 6) * p, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Little swimming cartoon fish
+        const swimX = Math.sin(gameState.ambientTime * 2.5) * 9;
+        ctx.fillStyle = "#fb923c";
+        ctx.beginPath();
+        ctx.ellipse(swimX, 0, 8, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(swimX - 7, 0);
+        ctx.lineTo(swimX - 13, -4);
+        ctx.lineTo(swimX - 13, 4);
+        ctx.closePath();
+        ctx.fill();
+      } else if (target.type === "agriculture") {
+        ctx.fillStyle = "#65a30d";
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Neat green crop rows
+        ctx.strokeStyle = "#86efac";
+        ctx.lineWidth = 3;
+        for (let row = -12; row <= 12; row += 8) {
+          ctx.beginPath();
+          ctx.moveTo(-16 * p, row);
+          ctx.lineTo(16 * p, row);
+          ctx.stroke();
+        }
       } else {
         ctx.fillStyle = "#16a34a";
         ctx.beginPath();
@@ -2671,6 +2756,55 @@ function drawEcosystemTargets() {
 
     ctx.restore();
   }
+}
+
+function drawRestorationChecklist() {
+  if (gameState.screen !== "playing" || gameState.ecosystemTargets.length === 0) return;
+
+  const targets = gameState.ecosystemTargets;
+  const completed = targets.filter((t) => t.isRestored).length;
+  const total = targets.length;
+  const boxW = 205;
+  const boxH = 38 + total * 20;
+  const x = GAME_WIDTH - boxW - 16;
+  const y = 66;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(15, 38, 24, 0.84)";
+  ctx.strokeStyle = "rgba(134, 239, 172, 0.4)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, boxW, boxH, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#dcfce7";
+  ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`Targets: ${completed} / ${total}`, x + 12, y + 14);
+
+  // Mini progress bar
+  ctx.fillStyle = "rgba(15, 23, 42, 0.7)";
+  ctx.beginPath();
+  ctx.roundRect(x + 98, y + 9, 92, 10, 5);
+  ctx.fill();
+
+  if (completed > 0) {
+    ctx.fillStyle = "#4ade80";
+    ctx.beginPath();
+    ctx.roundRect(x + 98, y + 9, (92 * completed) / total, 10, 5);
+    ctx.fill();
+  }
+
+  targets.forEach((t, idx) => {
+    const rowY = y + 34 + idx * 20;
+    ctx.fillStyle = t.isRestored ? "#86efac" : "#fde68a";
+    ctx.font = "11px 'Trebuchet MS', sans-serif";
+    ctx.fillText(`${t.isRestored ? "✓" : "○"} ${t.name}`, x + 12, rowY);
+  });
+
+  ctx.restore();
 }
 
 function drawDryEcosystem(level) {
@@ -3386,6 +3520,7 @@ function render() {
   drawClickRipples();
   drawFloatingTexts();
   drawSwitchFeedbackMessage();
+  drawRestorationChecklist();
   drawLevelBanner(level);
 }
 
