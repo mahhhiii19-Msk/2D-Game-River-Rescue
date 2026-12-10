@@ -680,6 +680,7 @@ const LEVELS = [
     name: "Heart of the Valley",
     theme: "gorge",
     hasBranches: true,
+    isFinalCircuit: true,
     requireAllTargets: true,
     source: { x: 145, y: 400, radius: 58 },
     fork: { x: 425, y: 400 },
@@ -688,22 +689,33 @@ const LEVELS = [
       {
         id: "north",
         name: "North Heartland",
-        labelPos: { x: 705, y: 205 },
+        labelPos: { x: 705, y: 190 },
         curve: {
           p0: { x: 425, y: 400 },
-          p1: { x: 560, y: 205 },
-          p2: { x: 865, y: 215 },
+          p1: { x: 560, y: 195 },
+          p2: { x: 865, y: 205 },
+          p3: { x: 1070, y: 410 },
+        },
+      },
+      {
+        id: "central",
+        name: "Central Spillway",
+        labelPos: { x: 705, y: 395 },
+        curve: {
+          p0: { x: 425, y: 400 },
+          p1: { x: 600, y: 390 },
+          p2: { x: 850, y: 415 },
           p3: { x: 1070, y: 410 },
         },
       },
       {
         id: "south",
         name: "South Springway",
-        labelPos: { x: 705, y: 585 },
+        labelPos: { x: 705, y: 595 },
         curve: {
           p0: { x: 425, y: 400 },
-          p1: { x: 560, y: 575 },
-          p2: { x: 870, y: 565 },
+          p1: { x: 560, y: 585 },
+          p2: { x: 870, y: 575 },
           p3: { x: 1070, y: 410 },
         },
       },
@@ -719,7 +731,7 @@ const LEVELS = [
         points: 200,
         toolCost: 2,
         requiresSwitchActive: null,
-        unlocksHint: "Fork unlocked! Plan your Tools & Energy carefully.",
+        unlocksHint: "All 3 circuit branches unlocked! Plan Tools & Energy carefully.",
       },
       {
         id: "obs-5-n1",
@@ -746,6 +758,18 @@ const LEVELS = [
         unlockMessage: "Locked! Activate Heart Sluice Switch first.",
       },
       {
+        id: "obs-5-c1",
+        type: "log",
+        label: "Central Logjam",
+        branchId: "central",
+        t: 0.42,
+        radius: 34,
+        points: 160,
+        toolCost: 1,
+        requiresSwitchActive: null,
+        unlocksHint: "Central Spillway is open!",
+      },
+      {
         id: "obs-5-s1",
         type: "rock",
         label: "Valley Stone",
@@ -764,7 +788,7 @@ const LEVELS = [
         type: "water_gate",
         label: "Heart Sluice",
         x: 740,
-        y: 285,
+        y: 280,
         radius: 27,
         energyCost: 20,
         connectedSection: "north_sluice",
@@ -778,7 +802,7 @@ const LEVELS = [
         type: "stone_pressure",
         label: "Spring Refill Valve",
         x: 740,
-        y: 495,
+        y: 505,
         radius: 27,
         energyCost: 15,
         waterBoost: 25,
@@ -802,10 +826,11 @@ const LEVELS = [
         inactiveMessage: "Side Channel Closed.",
       },
     ],
-    resources: { energy: 55, tools: 5, waterReserve: 90 },
+    resources: { energy: 55, tools: 6, waterReserve: 95 },
     terrainZones: [
       { type: "elevated", branchId: "north", startT: 0.15, endT: 0.55 },
       { type: "slope", branchId: "north", startT: 0.55, endT: 1.0 },
+      { type: "flat", branchId: "central", startT: 0.15, endT: 0.85 },
       { type: "slope", branchId: "south", startT: 0.10, endT: 0.60 },
       { type: "low", branchId: "south", startT: 0.60, endT: 1.0 },
     ],
@@ -814,20 +839,20 @@ const LEVELS = [
         id: "eco-5-forest",
         name: "Heartland Forest",
         type: "forest_patch",
-        x: 745,
-        y: 200,
-        radius: 31,
+        x: 840,
+        y: 225,
+        radius: 30,
         points: 160,
         triggerBranch: "north",
-        triggerT: 0.50,
+        triggerT: 0.52,
       },
       {
         id: "eco-5-agri",
         name: "Valley Farmland",
         type: "agriculture",
-        x: 935,
-        y: 255,
-        radius: 31,
+        x: 960,
+        y: 295,
+        radius: 30,
         points: 160,
         triggerBranch: "north",
         triggerT: 0.86,
@@ -836,23 +861,23 @@ const LEVELS = [
         id: "eco-5-fish",
         name: "Trout Habitat",
         type: "fish_habitat",
-        x: 745,
-        y: 565,
-        radius: 31,
+        x: 890,
+        y: 410,
+        radius: 30,
         points: 160,
-        triggerBranch: "south",
-        triggerT: 0.55,
+        triggerBranch: "central",
+        triggerT: 0.72,
       },
       {
         id: "eco-5-wetland",
         name: "Heartland Wetland",
         type: "wetland",
         x: 935,
-        y: 520,
-        radius: 31,
+        y: 530,
+        radius: 30,
         points: 160,
         triggerBranch: "south",
-        triggerT: 0.86,
+        triggerT: 0.84,
       },
     ],
   },
@@ -1366,11 +1391,17 @@ function loadLevel(levelIndex) {
   gameState.water.hasReachedDestination = false;
   gameState.water.isDestinationActivated = false;
 
-  // Reset Phase 9 branching state
+  // Reset Phase 9 & 17 branching state dynamically for 2 or 3 branches
+  const initialBranchProgress = {};
+  if (level.branches) {
+    for (const br of level.branches) {
+      initialBranchProgress[br.id] = 0;
+    }
+  }
   gameState.branching = {
     selectedBranchId: level.branches && level.branches.length > 0 ? level.branches[0].id : "north",
     trunkProgress: 0,
-    branchProgress: { north: 0, south: 0 },
+    branchProgress: initialBranchProgress,
     forkReachedNotified: false,
     hoveredBranchId: null,
   };
@@ -1870,9 +1901,11 @@ function setupInputListeners() {
         }
       }
       if (!handled && isPointInCircle(pos.x, pos.y, level.fork.x, level.fork.y, 32)) {
-        const nextBranch =
-          gameState.branching.selectedBranchId === "north" ? "south" : "north";
-        selectRiverBranch(nextBranch);
+        const currentIdx = level.branches.findIndex(
+          (b) => b.id === gameState.branching.selectedBranchId
+        );
+        const nextIdx = (currentIdx + 1) % level.branches.length;
+        selectRiverBranch(level.branches[nextIdx].id);
       }
     }
 
@@ -2809,8 +2842,13 @@ function drawBranchingRiverPaths(level) {
   ctx.fill();
   ctx.stroke();
 
-  // Arrow pointing toward selected branch (up-right for north, down-right for south)
-  const dirAngle = bState.selectedBranchId === "north" ? -0.65 : 0.65;
+  // Arrow pointing toward selected branch (up-right for north, straight for central, down-right for south)
+  const dirAngle =
+    bState.selectedBranchId === "north"
+      ? -0.65
+      : bState.selectedBranchId === "central"
+        ? 0
+        : 0.65;
   ctx.save();
   ctx.translate(fork.x, fork.y);
   ctx.rotate(dirAngle);
@@ -3422,14 +3460,25 @@ function drawWeatherBadge() {
   ctx.restore();
 }
 
+function getCircuitProgress() {
+  const obsTotal = gameState.obstacles.length;
+  const obsDone = gameState.obstacles.filter((o) => o.removed).length;
+  const targetTotal = gameState.ecosystemTargets.length;
+  const targetDone = gameState.ecosystemTargets.filter((t) => t.isRestored).length;
+  const total = obsTotal + targetTotal;
+  return total > 0 ? Math.round(((obsDone + targetDone) / total) * 100) : 0;
+}
+
 function drawRestorationChecklist() {
   if (gameState.screen !== "playing" || gameState.ecosystemTargets.length === 0) return;
 
+  const level = getCurrentLevel();
   const targets = gameState.ecosystemTargets;
   const completed = targets.filter((t) => t.isRestored).length;
   const total = targets.length;
-  const boxW = 205;
-  const boxH = 38 + total * 20;
+  const extraRow = level.isFinalCircuit ? 20 : 0;
+  const boxW = 215;
+  const boxH = 38 + total * 20 + extraRow;
   const x = GAME_WIDTH - boxW - 16;
   const y = 66;
 
@@ -3451,13 +3500,13 @@ function drawRestorationChecklist() {
   // Mini progress bar
   ctx.fillStyle = "rgba(15, 23, 42, 0.7)";
   ctx.beginPath();
-  ctx.roundRect(x + 98, y + 9, 92, 10, 5);
+  ctx.roundRect(x + 104, y + 9, 96, 10, 5);
   ctx.fill();
 
   if (completed > 0) {
     ctx.fillStyle = "#4ade80";
     ctx.beginPath();
-    ctx.roundRect(x + 98, y + 9, (92 * completed) / total, 10, 5);
+    ctx.roundRect(x + 104, y + 9, (96 * completed) / total, 10, 5);
     ctx.fill();
   }
 
@@ -3467,6 +3516,14 @@ function drawRestorationChecklist() {
     ctx.font = "11px 'Trebuchet MS', sans-serif";
     ctx.fillText(`${t.isRestored ? "✓" : "○"} ${t.name}`, x + 12, rowY);
   });
+
+  if (level.isFinalCircuit) {
+    const circuitPct = getCircuitProgress();
+    const rowY = y + 34 + total * 20;
+    ctx.fillStyle = "#7dd3fc";
+    ctx.font = "bold 11px 'Trebuchet MS', sans-serif";
+    ctx.fillText(`Circuit Progress: ${circuitPct}%`, x + 12, rowY);
+  }
 
   ctx.restore();
 }
