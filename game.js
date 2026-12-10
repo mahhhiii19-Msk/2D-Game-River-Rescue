@@ -948,19 +948,41 @@ const FINAL_STAGES = [
     ],
     ecosystemTargets: [
       {
+        id: "eco-5-s3-forest",
+        name: "Forest Vegetation",
+        type: "forest_patch",
+        x: 840,
+        y: 225,
+        radius: 30,
+        points: 180,
+        triggerBranch: "north",
+        triggerT: 0.45,
+      },
+      {
         id: "eco-5-s3-agri",
-        name: "Valley Farmland",
+        name: "Agricultural Land",
         type: "agriculture",
         x: 960,
         y: 295,
         radius: 30,
         points: 180,
         triggerBranch: "north",
-        triggerT: 0.84,
+        triggerT: 0.85,
+      },
+      {
+        id: "eco-5-s3-fish",
+        name: "Fish Habitat",
+        type: "fish_habitat",
+        x: 890,
+        y: 410,
+        radius: 30,
+        points: 180,
+        triggerBranch: "central",
+        triggerT: 0.72,
       },
       {
         id: "eco-5-s3-wetland",
-        name: "Heartland Wetland",
+        name: "Wetland Area",
         type: "wetland",
         x: 935,
         y: 530,
@@ -1183,6 +1205,8 @@ function buildLevelEcosystemTargets(level) {
   const targets = level.ecosystemTargets || [];
   return targets.map((t) => ({
     ...t,
+    isReceivingWater: false,
+    receivingNotified: false,
     isRestored: false,
     restoreProgress: 0,
     scored: false,
@@ -1190,38 +1214,48 @@ function buildLevelEcosystemTargets(level) {
 }
 
 function updateEcosystemTargets(dt) {
+  const envMult = getEnvironmentFlowMultiplier();
+
   for (const target of gameState.ecosystemTargets) {
     if (!target.isRestored) {
-      let shouldRestore = false;
+      let receiving = false;
 
       if (target.triggerSection) {
         const sw = getSwitchBySection(target.triggerSection);
         if (sw && sw.animProgress >= 0.75) {
-          shouldRestore = true;
+          receiving = true;
         }
       } else if (target.triggerBranch) {
         const prog = gameState.branching.branchProgress[target.triggerBranch] || 0;
         if (prog >= (target.triggerT || 0.75)) {
-          shouldRestore = true;
+          receiving = true;
         }
       } else if (gameState.water.flowProgress >= (target.triggerT || 0.75)) {
-        shouldRestore = true;
+        receiving = true;
       }
 
-      if (shouldRestore) {
-        target.isRestored = true;
-        if (!target.scored) {
-          target.scored = true;
-          gameState.score += target.points || 100;
-          updateHUD();
-          spawnFloatingText(target.x, target.y, `+${target.points || 100} 🌱`, "#86efac");
-          showSwitchMessage(`Ecosystem Restored: ${target.name}! (+${target.points || 100})`, true);
+      target.isReceivingWater = receiving;
+
+      if (receiving) {
+        if (!target.receivingNotified) {
+          target.receivingNotified = true;
+          showSwitchMessage(`Water reached ${target.name}! Restoring ecosystem...`, true);
+        }
+
+        // Fill individual target restoration progress (affected by weather)
+        target.restoreProgress = Math.min(1, target.restoreProgress + dt * 0.85 * envMult);
+
+        if (target.restoreProgress >= 1) {
+          target.isRestored = true;
+          if (!target.scored) {
+            target.scored = true;
+            gameState.score += target.points || 100;
+            updateHUD();
+            spawnFloatingText(target.x, target.y, `+${target.points || 100} 🌱`, "#86efac");
+            showSwitchMessage(`Ecosystem Restored: ${target.name}! (+${target.points || 100})`, true);
+          }
         }
       }
-    }
-
-    if (target.isRestored && target.restoreProgress < 1) {
-      target.restoreProgress = Math.min(1, target.restoreProgress + dt * 1.4);
     }
   }
 }
@@ -1804,18 +1838,23 @@ function completeLevel() {
       completionRestartBtn.textContent = `↻ Restart Stage ${stage.stageNumber}`;
       victoryLevelsBtn.classList.remove("hidden");
     } else {
-      completionBadge.textContent = "All 3 Stages Complete!";
-      completionTitle.textContent = "FINAL CHALLENGE COMPLETED!";
+      const restoredNames = gameState.ecosystemTargets
+        .filter((t) => t.isRestored)
+        .map((t) => `✓ ${t.name}`)
+        .join(" • ");
+
+      completionBadge.textContent = "Final Ecosystem Restoration Complete!";
+      completionTitle.textContent = "RESTORATION COMPLETED!";
       completionSubtitle.textContent =
-        "You conquered all 3 stages of Heart of the Valley and restored the entire river ecosystem!";
+        "All required ecosystem targets in Stage 3 are restored! The river valley is healthy again.";
       victorySummary.innerHTML = `
-        <div><strong>Total Targets Restored:</strong> ${fc.restoredTargetsTotal} Ecosystem Targets across 3 Stages</div>
-        <div><strong>Remaining Resources:</strong> ⚡ ${Math.ceil(r.energy)}/${r.maxEnergy} Energy • 🔧 ${r.tools}/${r.maxTools} Tools • 💧 ${waterPct}% Water</div>
+        <div><strong>Restored Targets:</strong> ${restoredNames}</div>
+        <div><strong>Overall Progress:</strong> 100% Restored (${fc.restoredTargetsTotal} Targets across 3 Stages) • ⚡ ${Math.ceil(r.energy)}/${r.maxEnergy} • 🔧 ${r.tools}/${r.maxTools} • 💧 ${waterPct}%</div>
       `;
       victorySummary.classList.remove("hidden");
       continueNote.classList.add("hidden");
       continueBtn.textContent = "Continue ▶";
-      continueBtn.classList.add("hidden");
+      continueBtn.classList.remove("hidden");
       completionRestartBtn.textContent = "↻ Replay Final Challenge";
       victoryLevelsBtn.classList.remove("hidden");
     }
@@ -3665,14 +3704,17 @@ function drawRestorationChecklist() {
   const targets = gameState.ecosystemTargets;
   const completed = targets.filter((t) => t.isRestored).length;
   const total = targets.length;
+  const overallPct = Math.round(
+    (targets.reduce((sum, t) => sum + (t.isRestored ? 1 : t.restoreProgress), 0) / total) * 100
+  );
   const extraRow = level.isFinalCircuit ? 20 : 0;
-  const boxW = 215;
-  const boxH = 38 + total * 20 + extraRow;
+  const boxW = 248;
+  const boxH = 38 + total * 22 + extraRow;
   const x = GAME_WIDTH - boxW - 16;
   const y = 66;
 
   ctx.save();
-  ctx.fillStyle = "rgba(15, 38, 24, 0.84)";
+  ctx.fillStyle = "rgba(15, 38, 24, 0.86)";
   ctx.strokeStyle = "rgba(134, 239, 172, 0.4)";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -3684,31 +3726,48 @@ function drawRestorationChecklist() {
   ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(`Targets: ${completed} / ${total}`, x + 12, y + 14);
+  ctx.fillText(`Targets: ${completed}/${total} (${overallPct}%)`, x + 12, y + 14);
 
-  // Mini progress bar
+  // Overall progress bar
   ctx.fillStyle = "rgba(15, 23, 42, 0.7)";
   ctx.beginPath();
-  ctx.roundRect(x + 104, y + 9, 96, 10, 5);
+  ctx.roundRect(x + 136, y + 9, 98, 10, 5);
   ctx.fill();
 
-  if (completed > 0) {
+  if (overallPct > 0) {
     ctx.fillStyle = "#4ade80";
     ctx.beginPath();
-    ctx.roundRect(x + 104, y + 9, (96 * completed) / total, 10, 5);
+    ctx.roundRect(x + 136, y + 9, (98 * overallPct) / 100, 10, 5);
     ctx.fill();
   }
 
+  // Individual target rows with mini progress bars
   targets.forEach((t, idx) => {
-    const rowY = y + 34 + idx * 20;
-    ctx.fillStyle = t.isRestored ? "#86efac" : "#fde68a";
+    const rowY = y + 34 + idx * 22;
+    ctx.fillStyle = t.isRestored ? "#86efac" : t.isReceivingWater ? "#7dd3fc" : "#fde68a";
     ctx.font = "11px 'Trebuchet MS', sans-serif";
     ctx.fillText(`${t.isRestored ? "✓" : "○"} ${t.name}`, x + 12, rowY);
+
+    // Mini individual progress bar
+    const barX = x + 162;
+    const barW = 72;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
+    ctx.beginPath();
+    ctx.roundRect(barX, rowY - 4, barW, 8, 4);
+    ctx.fill();
+
+    const pct = t.isRestored ? 1 : t.restoreProgress;
+    if (pct > 0) {
+      ctx.fillStyle = t.isRestored ? "#4ade80" : "#38bdf8";
+      ctx.beginPath();
+      ctx.roundRect(barX, rowY - 4, barW * pct, 8, 4);
+      ctx.fill();
+    }
   });
 
   if (level.isFinalCircuit) {
     const circuitPct = getCircuitProgress();
-    const rowY = y + 34 + total * 20;
+    const rowY = y + 36 + total * 22;
     ctx.fillStyle = "#7dd3fc";
     ctx.font = "bold 11px 'Trebuchet MS', sans-serif";
     const stageLabel = level.isMultiStage
