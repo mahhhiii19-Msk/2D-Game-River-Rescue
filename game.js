@@ -1043,6 +1043,14 @@ const introSubtitle = document.getElementById("intro-subtitle");
 const introResources = document.getElementById("intro-resources");
 const startLevelBtn = document.getElementById("start-level-btn");
 
+// Phase 20: Sound toggle & Final Victory Screen elements
+const soundToggleBtn = document.getElementById("sound-toggle-btn");
+const finalVictoryScreen = document.getElementById("final-victory-screen");
+const finalVictoryScore = document.getElementById("final-victory-score");
+const finalVictoryDetails = document.getElementById("final-victory-details");
+const playAgainBtn = document.getElementById("play-again-btn");
+const mainMenuBtn = document.getElementById("main-menu-btn");
+
 // ---------------------------------------------------------
 // 3. GAME STATE
 // ---------------------------------------------------------
@@ -1149,6 +1157,11 @@ const gameState = {
     restoredTargetsTotal: 0,
     stageStartResources: { energy: 70, tools: 8, waterReserve: 100 },
   },
+
+  // Phase 20: Optional sound & victory celebration state
+  soundEnabled: true,
+  audioCtx: null,
+  victorySparkles: [],
 };
 
 // ---------------------------------------------------------
@@ -1213,6 +1226,103 @@ function buildLevelEcosystemTargets(level) {
   }));
 }
 
+// ---------------------------------------------------------
+// PHASE 20: OPTIONAL WEB AUDIO SOUND EFFECTS & VICTORY HELPERS
+// ---------------------------------------------------------
+function playSound(type) {
+  if (!gameState.soundEnabled) return;
+
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!gameState.audioCtx) {
+      gameState.audioCtx = new AudioCtx();
+    }
+    const ctxAudio = gameState.audioCtx;
+    if (ctxAudio.state === "suspended") {
+      ctxAudio.resume();
+    }
+
+    const now = ctxAudio.currentTime;
+    const playTone = (freq, duration, delay = 0, wave = "sine", gainVal = 0.08) => {
+      const osc = ctxAudio.createOscillator();
+      const gain = ctxAudio.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, now + delay);
+      gain.gain.setValueAtTime(gainVal, now + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + delay + duration);
+      osc.connect(gain);
+      gain.connect(ctxAudio.destination);
+      osc.start(now + delay);
+      osc.stop(now + delay + duration);
+    };
+
+    if (type === "clear") {
+      playTone(420, 0.12, 0, "triangle", 0.09);
+      playTone(580, 0.14, 0.06, "sine", 0.08);
+    } else if (type === "switch") {
+      playTone(520, 0.1, 0, "sine", 0.07);
+      playTone(740, 0.15, 0.07, "sine", 0.07);
+    } else if (type === "branch") {
+      playTone(480, 0.1, 0, "sine", 0.06);
+    } else if (type === "restore") {
+      playTone(523.25, 0.15, 0, "sine", 0.07);
+      playTone(659.25, 0.18, 0.09, "sine", 0.07);
+      playTone(783.99, 0.22, 0.18, "sine", 0.07);
+    } else if (type === "error") {
+      playTone(210, 0.12, 0, "sawtooth", 0.04);
+      playTone(170, 0.14, 0.1, "sawtooth", 0.04);
+    } else if (type === "victory") {
+      playTone(523.25, 0.16, 0, "sine", 0.08);
+      playTone(659.25, 0.16, 0.12, "sine", 0.08);
+      playTone(783.99, 0.18, 0.24, "sine", 0.08);
+      playTone(1046.5, 0.35, 0.36, "triangle", 0.09);
+    }
+  } catch {
+    // Ignore audio errors on restricted browsers
+  }
+}
+
+function toggleSound() {
+  gameState.soundEnabled = !gameState.soundEnabled;
+  soundToggleBtn.textContent = gameState.soundEnabled ? "🔊 Sound: ON" : "🔇 Sound: OFF";
+  if (gameState.soundEnabled) {
+    playSound("switch");
+  }
+}
+
+function spawnVictorySparkles() {
+  gameState.victorySparkles = [];
+  const colors = ["#fde047", "#4ade80", "#38bdf8", "#f472b6"];
+  for (let i = 0; i < 28; i++) {
+    gameState.victorySparkles.push({
+      x: Math.random() * GAME_WIDTH,
+      y: Math.random() * GAME_HEIGHT,
+      vy: 22 + Math.random() * 28,
+      radius: 3 + Math.random() * 4,
+      phase: Math.random() * Math.PI * 2,
+      color: colors[i % colors.length],
+    });
+  }
+}
+
+function returnToMainMenu() {
+  gameState.screen = "welcome";
+  gameState.victorySparkles = [];
+  completionScreen.classList.add("hidden");
+  finalVictoryScreen.classList.add("hidden");
+  levelSelectScreen.classList.add("hidden");
+  levelIntroScreen.classList.add("hidden");
+  hudElement.classList.add("hidden");
+  welcomeScreen.classList.remove("hidden");
+}
+
+function playAgainFromStart() {
+  gameState.victorySparkles = [];
+  finalVictoryScreen.classList.add("hidden");
+  startSelectedLevel(0);
+}
+
 function updateEcosystemTargets(dt) {
   const envMult = getEnvironmentFlowMultiplier();
 
@@ -1253,6 +1363,7 @@ function updateEcosystemTargets(dt) {
             updateHUD();
             spawnFloatingText(target.x, target.y, `+${target.points || 100} 🌱`, "#86efac");
             showSwitchMessage(`Ecosystem Restored: ${target.name}! (+${target.points || 100})`, true);
+            playSound("restore");
           }
         }
       }
@@ -1448,6 +1559,7 @@ function activateSwitch(switchObj) {
 
   // Phase 7: Check obstacle dependency before allowing switch activation
   if (isSwitchLocked(switchObj)) {
+    playSound("error");
     showSwitchMessage(
       switchObj.lockMessage || "This switch is locked! Clear the required obstacle first.",
       false
@@ -1457,6 +1569,7 @@ function activateSwitch(switchObj) {
 
   const energyCost = switchObj.energyCost || 0;
   if (!canUseEnergy(energyCost)) {
+    playSound("error");
     showSwitchMessage(
       `Not enough Energy! Need ${energyCost} ⚡ (have ${Math.ceil(gameState.resources.energy)} ⚡).`,
       false
@@ -1465,6 +1578,7 @@ function activateSwitch(switchObj) {
   }
 
   consumeEnergy(energyCost, switchObj.x, switchObj.y);
+  playSound("switch");
 
   // Phase 15: Optional one-time Water Reserve boost from refill valve switches
   if (switchObj.waterBoost && !switchObj.waterBoostApplied) {
@@ -1587,7 +1701,9 @@ function loadLevel(levelIndex, preserveStage = false) {
   };
 
   completionScreen.classList.add("hidden");
+  finalVictoryScreen.classList.add("hidden");
   continueNote.classList.add("hidden");
+  gameState.victorySparkles = [];
   updateHUD();
 }
 
@@ -1838,28 +1954,27 @@ function completeLevel() {
       completionRestartBtn.textContent = `↻ Restart Stage ${stage.stageNumber}`;
       victoryLevelsBtn.classList.remove("hidden");
     } else {
-      const restoredNames = gameState.ecosystemTargets
-        .filter((t) => t.isRestored)
-        .map((t) => `✓ ${t.name}`)
-        .join(" • ");
-
-      completionBadge.textContent = "Final Ecosystem Restoration Complete!";
-      completionTitle.textContent = "RESTORATION COMPLETED!";
-      completionSubtitle.textContent =
-        "All required ecosystem targets in Stage 3 are restored! The river valley is healthy again.";
-      victorySummary.innerHTML = `
-        <div><strong>Restored Targets:</strong> ${restoredNames}</div>
-        <div><strong>Overall Progress:</strong> 100% Restored (${fc.restoredTargetsTotal} Targets across 3 Stages) • ⚡ ${Math.ceil(r.energy)}/${r.maxEnergy} • 🔧 ${r.tools}/${r.maxTools} • 💧 ${waterPct}%</div>
+      // Phase 20: Final Victory Screen when all 3 stages & all 4 targets are completed!
+      playSound("victory");
+      spawnVictorySparkles();
+      finalVictoryScore.textContent = String(gameState.score);
+      finalVictoryDetails.innerHTML = `
+        <div><strong>Total Restoration Progress:</strong> 100% Complete • 5 / 5 Levels Completed (3 / 3 Final Stages)</div>
+        <div><strong>Total Targets Restored:</strong> ${fc.restoredTargetsTotal} Ecosystem Targets • ⚡ ${Math.ceil(r.energy)}/${r.maxEnergy} • 🔧 ${r.tools}/${r.maxTools} • 💧 ${waterPct}%</div>
+        <div class="final-targets-grid">
+          <span class="final-target-chip">✓ Wetland Area</span>
+          <span class="final-target-chip">✓ Fish Habitat</span>
+          <span class="final-target-chip">✓ Forest Vegetation</span>
+          <span class="final-target-chip">✓ Agricultural Land</span>
+        </div>
       `;
-      victorySummary.classList.remove("hidden");
-      continueNote.classList.add("hidden");
-      continueBtn.textContent = "Continue ▶";
-      continueBtn.classList.remove("hidden");
-      completionRestartBtn.textContent = "↻ Replay Final Challenge";
-      victoryLevelsBtn.classList.remove("hidden");
+      completionScreen.classList.add("hidden");
+      finalVictoryScreen.classList.remove("hidden");
+      return;
     }
   }
 
+  playSound("victory");
   completionScore.textContent = String(gameState.score);
   completionScreen.classList.remove("hidden");
 }
@@ -1966,6 +2081,7 @@ function removeObstacle(obstacle) {
 
   // Phase 7: Check switch dependency before allowing obstacle removal
   if (isObstacleLocked(obstacle)) {
+    playSound("error");
     showSwitchMessage(
       obstacle.unlockMessage || "This obstacle is locked! Activate the required switch first.",
       false
@@ -1976,6 +2092,7 @@ function removeObstacle(obstacle) {
   // Phase 6: Check & consume required tool before removing obstacle
   const toolCost = obstacle.toolCost || 0;
   if (toolCost > 0 && !canUseTool(toolCost)) {
+    playSound("error");
     showSwitchMessage("Not enough Tools! Restart level to try again.", false);
     return;
   }
@@ -1983,6 +2100,7 @@ function removeObstacle(obstacle) {
   if (toolCost > 0) {
     consumeTool(toolCost, obstacle.x, obstacle.y);
   }
+  playSound("clear");
 
   // Update obstacle state immediately
   obstacle.removed = true;
@@ -2070,6 +2188,9 @@ function setupInputListeners() {
   });
 
   victoryLevelsBtn.addEventListener("click", openLevelSelect);
+  soundToggleBtn.addEventListener("click", toggleSound);
+  playAgainBtn.addEventListener("click", playAgainFromStart);
+  mainMenuBtn.addEventListener("click", returnToMainMenu);
 
   canvas.addEventListener("mousemove", (event) => {
     const pos = getCanvasCoordinates(event);
@@ -2214,6 +2335,7 @@ function selectRiverBranch(branchId) {
   if (!branch) return;
 
   gameState.branching.selectedBranchId = branchId;
+  playSound("branch");
   const blocked = isBranchBlocked(branchId);
   showSwitchMessage(
     `Route selected: ${branch.name} (${blocked ? "Blocked by obstacle" : "Open"})`,
@@ -2433,6 +2555,16 @@ function update(dt) {
     ft.alpha -= dt * 0.9;
     if (ft.alpha <= 0) {
       gameState.floatingTexts.splice(i, 1);
+    }
+  }
+
+  // Phase 20: Update lightweight victory celebration sparkles
+  for (const sp of gameState.victorySparkles) {
+    sp.y -= sp.vy * dt;
+    sp.x += Math.sin(gameState.ambientTime * 2 + sp.phase) * 18 * dt;
+    if (sp.y < -12) {
+      sp.y = GAME_HEIGHT + 12;
+      sp.x = Math.random() * GAME_WIDTH;
     }
   }
 
@@ -4442,6 +4574,20 @@ function drawTerrainZones(level) {
   ctx.restore();
 }
 
+function drawVictoryCelebration() {
+  if (gameState.victorySparkles.length === 0) return;
+
+  ctx.save();
+  for (const sp of gameState.victorySparkles) {
+    ctx.globalAlpha = 0.65 + 0.35 * Math.sin(gameState.ambientTime * 4 + sp.phase);
+    ctx.fillStyle = sp.color;
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, sp.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawLevelBanner(level) {
   if (gameState.screen !== "playing") return;
 
@@ -4500,6 +4646,7 @@ function render() {
   drawSwitchFeedbackMessage();
   drawWeatherBadge();
   drawRestorationChecklist();
+  drawVictoryCelebration();
   drawLevelBanner(level);
 }
 

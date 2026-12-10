@@ -477,6 +477,57 @@ body {
   display: none;
 }
 
+/* =========================================================
+   Phase 20: HUD Actions & Final Victory Screen
+   ========================================================= */
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.btn-sound {
+  padding: 9px 14px;
+  font-size: 0.85rem;
+  color: #ecfdf5;
+  background: rgba(20, 42, 29, 0.85);
+  border: 1.5px solid var(--hud-border);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+.final-victory-card {
+  max-width: 600px;
+  border-color: rgba(253, 224, 71, 0.55);
+}
+
+.final-victory-title {
+  font-size: clamp(2.1rem, 4.5vw, 3.1rem);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #fde047;
+  text-shadow: 0 4px 0 #14532d;
+  margin-bottom: 10px;
+}
+
+.final-targets-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.final-target-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #dcfce7;
+  background: rgba(22, 163, 74, 0.35);
+  border: 1px solid rgba(134, 239, 172, 0.45);
+}
+
 /* Compact HUD adjustments for smaller screens */
 @media (max-width: 700px) {
   .game-shell {
