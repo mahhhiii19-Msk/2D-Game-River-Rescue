@@ -638,7 +638,7 @@ const LEVELS = [
         radius: 31,
         points: 150,
         triggerBranch: "north",
-        triggerT: 0.50,
+        triggerT: 0.48,
       },
       {
         id: "eco-4-agri",
@@ -650,6 +650,17 @@ const LEVELS = [
         points: 150,
         triggerBranch: "north",
         triggerT: 0.86,
+      },
+      {
+        id: "eco-4-fish",
+        name: "Fish Habitat",
+        type: "fish_habitat",
+        x: 745,
+        y: 565,
+        radius: 31,
+        points: 150,
+        triggerBranch: "south",
+        triggerT: 0.48,
       },
       {
         id: "eco-4-wetland",
@@ -1402,7 +1413,7 @@ function openLevelIntro(levelIndex) {
       : level.id === 3
         ? "Use both North Ridge and South Canyon branches to restore all 4 ecosystem targets: Forest, Farmland, Fish Habitat, and Wetland!"
         : level.id === 4
-          ? "Clear the Twin Boulders blocking both branches, then navigate multi-obstacle timber & beaver dam challenges!"
+          ? "Clear Twin Boulders, balance Tools & Energy across both branches through shifting weather, and restore all 4 ecosystem targets!"
           : level.id === 5
             ? "Balance Energy, Tools, and Water Reserve carefully across both branches to restore the Heart of the Valley!"
             : "Clear the obstacles and guide the flowing river back to the dry ecosystem.";
@@ -1972,6 +1983,7 @@ function isBranchBlocked(branchId) {
 function getLevelWeatherCycle(level) {
   if (level.id === 1) return ["clear", "rainfall", "clear"];
   if (level.id === 2) return ["clear", "dry_weather", "rainfall", "clear"];
+  if (level.id === 4) return ["dry_weather", "rainfall", "high_water", "clear"];
   return ["rainfall", "dry_weather", "high_water", "clear"];
 }
 
